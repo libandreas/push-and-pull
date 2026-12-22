@@ -19,17 +19,25 @@
 - Run builds, tasks or scripts only on explicit request. Permission to edit a script does not authorize execution.
 - You may query APIs, perform small diagnostic tests and investigate the workflow without a separate request. This does not authorize running project scripts, publishing, uploading or changing remote data. Run other post-edit checks only when explicitly requested.
 
+## Browser use
+
+- Prefer headless mode when the task and available tools support it. Use accessibility roles, names, and labels to find controls directly.
+- When you need the accessibility tree, inspect only the relevant area and limit it to depth 3 where supported. Read a deeper branch only when needed. Keep tool output short to save tokens.
+- Take screenshots of the browser or page only when a visual check is necessary, such as verifying photo orientation before publishing. Capture only the relevant area where supported.
+
 ## Shared files across projects
 
-- Edit `AGENTS.md`, service workers and `common/` only in the current project. Copy or sync changes elsewhere only on explicit request.
-- Keep shared code project-independent. Read project-specific values from the project's configuration whenever possible.
-- After editing shared files, list their project-relative paths and remind the user to synchronize them manually with the other projects that use them.
+- Edit `AGENTS.md`, `common/` and the other shared files only in the current project. Copy or sync changes elsewhere only on explicit request.
+- `../Sync.ps1` on Windows and `../Sync.sh` otherwise synchronize `common/`, `AGENTS.md` and the other shared files defined in the script (`LICENSE`, `rclone.conf`, `www/`, `wasm/`) between the projects where they exist. Keep changes project-independent, read project-specific values from the project configuration whenever possible, and make sure a change will not break other projects when synced.
+- Service workers keep their existing scope for compatibility. Do not change it.
+- After editing shared files, list their project-relative paths and ask whether to sync with `../Sync.ps1` on Windows or `../Sync.sh` otherwise, and whether you should run it or the user will.
 
 ## Git
 
 - After local edits to files intended for GitHub, name the repository, branch and affected files. Ask “Should I commit and sync?” and wait unless already authorized for this task. Builds and past approvals grant no permission.
-- For each authorized GitHub publication, stage and commit only the intended changes with a descriptive message. To sync, run `git pull` using the configured Git settings, then run `git push` once. Stop and report any errors or conflicts before pushing. If the user explicitly requests commit and push, skip the pull.
-- A commit request alone authorizes staging and committing only the intended changes. Server uploads require separate approval.
+- Follow the VS Code Source Control “Commit & Sync” sequence for each authorized repository. Use the current branch, its configured upstream and existing Git settings. Stage only the requested changes, commit only those changes with a descriptive message, run `git pull`, then run `git push` once. Wait for each step to succeed before starting the next. Stop and report any error or conflict.
+- Follow this sequence exactly unless the user explicitly requests a different procedure. Do not add steps such as stashing, choosing a merge or rebase strategy, resetting, rewriting history, force pushing, changing Git settings, running builds or tests, or synchronizing shared files without explicit authorization. “Sync Changes” refers to Git pull and push. The shared file sync scripts require a separate request.
+- A commit request alone authorizes staging and committing only the intended changes.
 
 ## Uploading changes to the shared server
 

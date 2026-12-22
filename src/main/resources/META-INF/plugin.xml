@@ -1,6 +1,6 @@
 <idea-plugin>
     <id>com.pushpull.deploy</id>
-    <vendor url="https://github.com/libandreas/push-pull/issues">Push &amp; Pull</vendor>
+    <vendor url="https://github.com/libandreas/push-and-pull/issues">Push &amp; Pull</vendor>
 
     <depends>com.intellij.modules.platform</depends>
 

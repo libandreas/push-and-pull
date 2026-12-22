@@ -24,12 +24,12 @@
 	"publisher": "pa-andreas",
 	"license": "GPL-3.0-or-later",
 	"bugs": {
-		"url": "https://github.com/libandreas/push-pull/issues"
+		"url": "https://github.com/libandreas/push-and-pull/issues"
 	},
 	"icon": "favicon-4.png",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/libandreas/push-pull.git"
+		"url": "https://github.com/libandreas/push-and-pull.git"
 	},
 	"scripts": {
 		"build:vscode": "node build-vscode.mjs",

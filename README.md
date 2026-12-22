@@ -225,7 +225,7 @@ When the transfer finishes, you receive a completion notification. If it fails, 
 
 ## Bug Reports and Feedback
 
-For bug reports, questions and feedback, open an issue on [GitHub Issues](https://github.com/libandreas/push-pull/issues).
+For bug reports, questions and feedback, open an issue on [GitHub Issues](https://github.com/libandreas/push-and-pull/issues).
 
 ## License
 
@@ -233,4 +233,4 @@ Push & Pull is licensed under the [GNU General Public License](LICENSE), version
 
 ## Contributing
 
-Help improve Push & Pull on [GitHub](https://github.com/libandreas/push-pull). Report bugs, suggest features, improve the documentation or submit a pull request. Contributions for both the VS Code extension and the JetBrains plugin are welcome.
+Help improve Push & Pull on [GitHub](https://github.com/libandreas/push-and-pull). Report bugs, suggest features, improve the documentation or submit a pull request. Contributions for both the VS Code extension and the JetBrains plugin are welcome.
