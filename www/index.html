@@ -139,6 +139,17 @@
 		</footer>
 	</main>
 
+	<dialog id="share-dialog" class="sync-dialog" aria-labelledby="share-title" aria-describedby="share-message">
+		<h2 id="share-title">Share folder publicly?</h2>
+		<p id="share-folder"></p>
+		<p id="share-message"></p>
+		<textarea id="share-url" aria-label="Public link" rows="3" readonly hidden></textarea>
+		<form method="dialog" class="sync-dialog-actions">
+			<button type="submit" value="cancel" class="pdf-action-button" autofocus>Cancel</button>
+			<button type="submit" value="confirm" class="pdf-action-button sync-dialog-danger">Share and copy link</button>
+		</form>
+	</dialog>
+
 	<dialog id="disconnect-dialog" class="sync-dialog" aria-labelledby="disconnect-dialog-title">
 		<h2 id="disconnect-dialog-title">Disconnect remote</h2>
 		<p id="disconnect-dialog-message"></p>

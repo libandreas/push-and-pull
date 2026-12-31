@@ -477,32 +477,85 @@ function createTreeHeader(remote) {
 	return header;
 }
 
-function appendFolderLinks(summary, provider, entry) {
+async function shareFolder(remote, entry, button) {
+	const dialog = document.getElementById('share-dialog');
+	if (dialog.open || dialog.hasAttribute('aria-busy')) {
+		trigger_warning('Wait for the current link request to finish.');
+		return;
+	}
+	const title = document.getElementById('share-title');
+	const message = document.getElementById('share-message');
+	const field = document.getElementById('share-url');
+	const confirm = dialog.querySelector('[value="confirm"]');
+	const cancel = dialog.querySelector('[value="cancel"]');
+	title.textContent = 'Share folder publicly?';
+	document.getElementById('share-folder').textContent = `${remoteDisplayName(remote)}: /${entry.Path}`;
+	message.textContent = 'Anyone with the link may access this folder and its contents. This will create a public link or copy the existing one. The link may not expire.';
+	field.hidden = true;
+	field.value = '';
+	confirm.hidden = false;
+	cancel.textContent = 'Cancel';
+	dialog.returnValue = '';
+	dialog.showModal();
+	await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+	if (dialog.returnValue !== 'confirm' || !remotes.includes(remote)) return;
+
+	dialog.setAttribute('aria-busy', 'true');
+	button.disabled = true;
+	button.textContent = 'Sharing…';
+	try {
+		const link = await window.rclonePublicLink(remote.name, entry.Path);
+		try {
+			await navigator.clipboard.writeText(link);
+		} catch (error) {
+			title.textContent = 'Copy the public link';
+			message.textContent = `The folder is public. Copy the link below. Clipboard error: ${error?.message || error}`;
+			field.value = link;
+			field.hidden = false;
+			confirm.hidden = true;
+			cancel.textContent = 'Close';
+			dialog.showModal();
+			field.select();
+			return;
+		}
+		button.textContent = '✔️ Copied';
+		setTimeout(() => {
+			if (!button.disabled) button.textContent = '🔗 Share';
+		}, 1500);
+	} finally {
+		dialog.removeAttribute('aria-busy');
+		button.disabled = false;
+		if (button.textContent === 'Sharing…') button.textContent = '🔗 Share';
+	}
+}
+
+function appendFolderLinks(summary, remote, entry) {
 	let url;
-	if (provider === 'yandex' && entry.Path) {
+	if (remote.type === 'yandex' && entry.Path) {
 		const path = entry.Path.split('/').map(encodeURIComponent).join('/');
 		url = `https://disk.yandex.com/client/disk/${path}`;
-	} else if (provider === 'drive' && entry.ID) {
+	} else if (remote.type === 'drive' && entry.ID) {
 		url = `https://drive.google.com/drive/folders/${encodeURIComponent(entry.ID)}`;
-	} else {
-		return;
 	}
 
 	for (const copy of [false, true]) {
+		if (!copy && !url) continue;
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'remote-tree-link-btn';
-		button.textContent = copy ? '🔗 Link' : '🔍 Open';
-		button.title = copy ? 'Copy private folder link' : 'Open folder in browser';
+		button.textContent = copy ? '🔗 Share' : '🔍 Open';
+		button.title = copy ? 'Share folder and copy public link' : 'Open folder in browser';
+		if (copy) {
+			button.hidden = true;
+			remote.publicLinkSupport.then(supported => { button.hidden = !supported; });
+		}
 		button.setAttribute('aria-label', `${button.title}: ${entry.Name}`);
 		button.addEventListener('click', async (event) => {
 			event.preventDefault();
 			event.stopPropagation();
 			try {
 				if (copy) {
-					await navigator.clipboard.writeText(url);
-					button.textContent = '✔️ Copied';
-					setTimeout(() => { button.textContent = '🔗 Link'; }, 1500);
+					await shareFolder(remote, entry, button);
 				} else {
 					await window.openInDefaultBrowser(url);
 				}
@@ -524,7 +577,15 @@ function renderEntries(remoteName, entries) {
 
 	const list = document.createElement('ul');
 	list.className = 'remote-tree-list';
-	const provider = remotes.find(remote => remote.name === remoteName)?.type;
+	const remote = remotes.find(item => item.name === remoteName);
+	if (!remote) return list;
+	if (!remote.publicLinkSupport) {
+		remote.publicLinkSupport = window.rcloneSupportsPublicLink(remoteName).catch(error => {
+			console.error(`Public link support for ${remoteName}: ${error?.message || error}`);
+			delete remote.publicLinkSupport;
+			return false;
+		});
+	}
 
 	for (const entry of entries) {
 		const li = document.createElement('li');
@@ -543,7 +604,7 @@ function renderEntries(remoteName, entries) {
 			name.className = 'remote-tree-name';
 			name.textContent = entry.Name;
 			summary.append(caret, icon, name);
-			appendFolderLinks(summary, provider, entry);
+			appendFolderLinks(summary, remote, entry);
 			summary.appendChild(createTreeSyncButton(remoteName, entry));
 			details.appendChild(summary);
 

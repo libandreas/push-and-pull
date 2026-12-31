@@ -485,7 +485,8 @@ img {
 	transition: opacity 0.15s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
-.remote-tree-link-btn,
+.remote-tree-folder > summary:hover .remote-tree-link-btn,
+.remote-tree-folder > summary:focus-within .remote-tree-link-btn,
 .remote-tree-folder > summary:hover .remote-tree-sync-btn,
 .remote-tree-folder > summary:focus-within .remote-tree-sync-btn,
 .remote-tree-file:hover .remote-tree-sync-btn,
@@ -587,6 +588,16 @@ img {
 	margin: 0 0 16px;
 	color: #354356;
 	line-height: 1.45;
+}
+
+#share-folder {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+#share-url {
+	width: 100%;
+	box-sizing: border-box;
 }
 
 .sync-dialog-actions {
