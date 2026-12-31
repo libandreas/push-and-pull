@@ -1,11 +1,109 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-US">
+
 <head>
-	<meta charset="utf-8">
+	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Rclone Sync</title>
 	<link rel="icon" type="image/png" href="../favicon-4.png">
+	<link rel="stylesheet" href="theme.css">
 </head>
-<body>
+
+<body class="with-chat" id="chat-body">
+	<div class="pdf-source-actions">
+		<div class="pdf-action-button add-remote-control" title="Connect Remote">
+			<span aria-hidden="true">➕</span>
+			<select id="add-remote-select" aria-label="Connect Remote" title="Connect Remote">
+				<option value="" disabled selected hidden>Connect Remote</option>
+				<option value="fichier">1Fichier</option>
+				<option value="netstorage">Akamai NetStorage</option>
+				<option value="alias">Alias</option>
+				<option value="s3">Amazon S3</option>
+				<option value="archive">Archive</option>
+				<option value="b2">Backblaze B2</option>
+				<option value="box">Box</option>
+				<option value="chunker">Chunker</option>
+				<option value="sharefile">Citrix ShareFile</option>
+				<option value="cloudinary">Cloudinary</option>
+				<option value="combine">Combine</option>
+				<option value="compress">Compress</option>
+				<option value="crypt">Crypt</option>
+				<option value="digistorage">Digi Storage</option>
+				<option value="dosya">dosya.dev</option>
+				<option value="drime">Drime</option>
+				<option value="dropbox">Dropbox</option>
+				<option value="filefabric">Enterprise File Fabric</option>
+				<option value="filelu">FileLu Cloud Storage</option>
+				<option value="filen">Filen</option>
+				<option value="filescom">Files.com</option>
+				<option value="ftp">FTP</option>
+				<option value="gofile">Gofile</option>
+				<option value="gcs">Google Cloud Storage</option>
+				<option value="drive">Google Drive</option>
+				<option value="google photos">Google Photos</option>
+				<option value="hasher">Hasher</option>
+				<option value="hdfs">HDFS</option>
+				<option value="hidrive">HiDrive</option>
+				<option value="http">HTTP</option>
+				<option value="huaweidrive">Huawei Drive</option>
+				<option value="icloud">iCloud Drive</option>
+				<option value="imagekit">ImageKit</option>
+				<option value="internetarchive">Internet Archive</option>
+				<option value="internxt">Internxt</option>
+				<option value="jottacloud">Jottacloud</option>
+				<option value="kdrive">kDrive</option>
+				<option value="koofr">Koofr</option>
+				<option value="linkbox">Linkbox</option>
+				<option value="local">Local Filesystem</option>
+				<option value="mailru">Mail.ru Cloud</option>
+				<option value="mega">Mega</option>
+				<option value="memory">Memory</option>
+				<option value="azureblob">Microsoft Azure Blob Storage</option>
+				<option value="azurefiles">Microsoft Azure Files Storage</option>
+				<option value="onedrive">Microsoft OneDrive</option>
+				<option value="opendrive">OpenDrive</option>
+				<option value="swift">OpenStack Swift</option>
+				<option value="oracleobjectstorage">Oracle Object Storage</option>
+				<option value="pcloud">pCloud</option>
+				<option value="pikpak">PikPak</option>
+				<option value="pixeldrain">Pixeldrain</option>
+				<option value="premiumizeme">premiumize.me</option>
+				<option value="protondrive">Proton Drive</option>
+				<option value="putio">put.io</option>
+				<option value="qingstor">QingStor</option>
+				<option value="quatrix">Quatrix</option>
+				<option value="seafile">Seafile</option>
+				<option value="sftp">SFTP</option>
+				<option value="shade">Shade</option>
+				<option value="sia">Sia</option>
+				<option value="smb">SMB / CIFS</option>
+				<option value="storj">Storj</option>
+				<option value="sugarsync">SugarSync</option>
+				<option value="ulozto">Uloz.to</option>
+				<option value="union">Union</option>
+				<option value="webdav">WebDAV</option>
+				<option value="yandex">Yandex Disk</option>
+				<option value="zoho">Zoho WorkDrive</option>
+			</select>
+		</div>
+		<button class="pdf-action-button" type="button" id="test-google-drive-button" title="Google Drive" aria-label="Google Drive">
+			<img src="google-drive.svg" alt="" width="20" height="20">
+			<span class="pdf-action-label">Google Drive</span>
+		</button>
+		<button class="pdf-action-button" type="button" id="test-onedrive-button" title="OneDrive" aria-label="OneDrive">
+			<img src="onedrive.svg" alt="" width="20" height="20">
+			<span class="pdf-action-label">OneDrive</span>
+		</button>
+	</div>
+
+	<main class="sync-screen">
+		<div class="document-progress-row" id="sync-status-row" hidden>
+			<div class="document-progress" id="sync-progress" aria-label="Status">
+				<div class="document-progress-fill" id="sync-progress-fill"></div>
+				<div class="document-progress-label" id="sync-progress-label" role="status"></div>
+			</div>
+		</div>
+	</main>
 </body>
+
 </html>

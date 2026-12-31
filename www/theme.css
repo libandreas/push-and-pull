@@ -1,0 +1,204 @@
+:root {
+	--source-actions-height: 50px;
+	--browser-bottom-inset: env(safe-area-inset-bottom, 0px);
+	--ui-zoom: 1;
+	--primary-gradient: linear-gradient(135deg, #1a237e 0%, #0d47a1 100%);
+}
+
+html {
+	height: 100%;
+}
+
+html[data-ui-zoom] {
+	zoom: var(--ui-zoom);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	color: #111111;
+	font-family: Noto Sans, Arial, sans-serif;
+	font-size: 13px;
+	background: #ffffff;
+}
+
+body.with-chat {
+	margin: 0;
+	padding: 0;
+	line-height: 23px;
+}
+
+iframe,
+img {
+	max-width: 100%;
+}
+
+.pdf-source-actions {
+	container-type: inline-size;
+	position: sticky;
+	top: 0;
+	z-index: 10001;
+	width: 100%;
+	height: var(--source-actions-height);
+	margin: 0 auto;
+	padding: 6px;
+	background: #ffffff;
+	flex: 0 0 auto;
+	display: flex;
+	gap: 6px;
+}
+
+.pdf-action-button {
+	flex: 0 0 auto;
+	min-width: 38px;
+	height: 38px;
+	padding: 0 10px;
+	border: 1px solid #5e5e5e40;
+	border-radius: 14px;
+	background: rgba(0, 0, 0, 0.068);
+	color: inherit;
+	font-family: Noto Sans, Arial, sans-serif;
+	font-size: 14px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	cursor: pointer;
+	transition: border-color 0.3s ease;
+	white-space: nowrap;
+}
+
+.pdf-action-button:hover {
+	border-color: #3253af;
+}
+
+.pdf-action-button[hidden] {
+	display: none;
+}
+
+.pdf-action-button img {
+	display: block;
+	flex: 0 0 auto;
+}
+
+.add-remote-control {
+	position: relative;
+	flex: 0 0 38px;
+	width: 38px;
+	padding: 0;
+}
+
+.add-remote-control:focus-within {
+	border-color: #3253af;
+}
+
+#add-remote-select {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	cursor: pointer;
+	font: inherit;
+	color: #111111;
+	background: #ffffff;
+}
+
+.pdf-source-actions .pdf-action-button:not(.add-remote-control) {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.pdf-action-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sync-screen {
+	width: 100%;
+	min-height: calc(100dvh / var(--ui-zoom) - var(--source-actions-height));
+	margin: 0 auto;
+	padding: 0 6px calc(6px + var(--browser-bottom-inset));
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	background: #ffffff;
+}
+
+.document-progress-row {
+	width: 100%;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+}
+
+.document-progress-row[hidden] {
+	display: none;
+}
+
+.document-progress {
+	flex: 0 0 auto;
+	position: relative;
+	width: 100%;
+	min-height: 29px;
+	overflow: hidden;
+	border-radius: 10px;
+	background: #dce9f4;
+}
+
+.document-progress-fill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: 0;
+	background: #b8d8ef;
+	transition: width 180ms ease;
+}
+
+.document-progress.indeterminate .document-progress-fill {
+	width: 38%;
+	animation: document-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+.document-progress-label {
+	position: relative;
+	z-index: 1;
+	min-height: 29px;
+	padding: 5px 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #29455f;
+	font-family: Noto Sans, Arial, sans-serif;
+	font-size: 13px;
+	font-weight: bold;
+	line-height: 1.1;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.document-progress-label[hidden] {
+	display: none;
+}
+
+@keyframes document-progress-indeterminate {
+	0% { transform: translateX(-100%); }
+	100% { transform: translateX(265%); }
+}
+
+@container (max-width: 415px) {
+	.pdf-source-actions .pdf-action-label {
+		display: none;
+	}
+
+	.pdf-source-actions .pdf-action-button {
+		min-width: 0;
+		padding-inline: 8px;
+	}
+}
