@@ -1,0 +1,756 @@
+'use strict';
+
+const toolbar = document.getElementById('remote-toolbar');
+const addRemoteSelect = document.getElementById('add-remote-select');
+const remoteEmptySlot = document.getElementById('remote-empty-slot');
+const progressBox = document.getElementById('sync-progress');
+const progressFill = document.getElementById('sync-progress-fill');
+const progressLabel = document.getElementById('sync-progress-label');
+const remotePanel = document.getElementById('remote-panel');
+const folderActionButton = document.getElementById('remote-folder-action');
+const emptyStateBox = document.getElementById('remote-empty-state');
+const emptyStateMessage = document.getElementById('remote-empty-message');
+const remoteTree = document.getElementById('remote-tree');
+const syncIntervalSelect = document.getElementById('sync-interval-select');
+const syncModeSelect = document.getElementById('sync-mode-select');
+const syncNowButton = document.getElementById('sync-now-button');
+
+let remotes = [];
+let activeRemoteName = '';
+let busyCount = 0;
+let syncingRemoteName = '';
+let disconnectingRemoteName = '';
+const treeCache = new Map();
+
+const REMOTE_ICON_DOMAINS = {
+	fichier: '1fichier.com',
+	s3: 'aws.amazon.com',
+	b2: 'backblaze.com',
+	box: 'box.com',
+	sharefile: 'sharefile.com',
+	cloudinary: 'cloudinary.com',
+	digistorage: 'digi.storage',
+	dosya: 'dosya.dev',
+	drime: 'drime.cloud',
+	dropbox: 'dropbox.com',
+	filelu: 'filelu.com',
+	filen: 'filen.io',
+	filescom: 'files.com',
+	gofile: 'gofile.io',
+	gcs: 'cloud.google.com',
+	drive: 'drive.google.com',
+	'google photos': 'photos.google.com',
+	hidrive: 'strato.com',
+	huaweidrive: 'cloud.huawei.com',
+	icloud: 'icloud.com',
+	imagekit: 'imagekit.io',
+	internetarchive: 'archive.org',
+	internxt: 'internxt.com',
+	jottacloud: 'jottacloud.com',
+	kdrive: 'infomaniak.com',
+	koofr: 'koofr.eu',
+	mailru: 'cloud.mail.ru',
+	mega: 'mega.io',
+	azureblob: 'azure.microsoft.com',
+	azurefiles: 'azure.microsoft.com',
+	onedrive: 'onedrive.live.com',
+	opendrive: 'opendrive.com',
+	oracleobjectstorage: 'oracle.com',
+	pcloud: 'pcloud.com',
+	pikpak: 'mypikpak.com',
+	pixeldrain: 'pixeldrain.com',
+	premiumizeme: 'premiumize.me',
+	protondrive: 'proton.me',
+	putio: 'put.io',
+	seafile: 'seafile.com',
+	storj: 'storj.io',
+	sugarsync: 'sugarsync.com',
+	ulozto: 'uloz.to',
+	yandex: 'disk.yandex.com',
+	zoho: 'zoho.com',
+};
+
+function createRemoteIcon(remoteType) {
+	const fallback = document.createElement('span');
+	fallback.setAttribute('aria-hidden', 'true');
+	fallback.textContent = '👤';
+
+	const domain = REMOTE_ICON_DOMAINS[String(remoteType || '').toLowerCase()];
+	if (!domain) {
+		return fallback;
+	}
+
+	const img = document.createElement('img');
+	img.width = 18;
+	img.height = 18;
+	img.alt = '';
+	img.referrerPolicy = 'no-referrer';
+	img.src = `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`;
+	img.addEventListener('error', () => {
+		img.replaceWith(fallback);
+	});
+	return img;
+}
+
+function isBusy() {
+	return busyCount > 0 || Boolean(syncingRemoteName);
+}
+
+function updateBusyUI() {
+	const disabled = isBusy();
+	const activeRemote = getActiveRemote();
+	const canSync = Boolean(activeRemote && activeRemote.localFolder);
+	addRemoteSelect.disabled = disabled;
+	folderActionButton.disabled = disabled;
+	folderActionButton.setAttribute('aria-disabled', activeRemote && !activeRemote.localFolder ? 'false' : (activeRemote ? 'false' : 'true'));
+	syncIntervalSelect.disabled = disabled;
+	syncIntervalSelect.setAttribute('aria-disabled', canSync ? 'false' : 'true');
+	syncModeSelect.disabled = disabled;
+	syncModeSelect.setAttribute('aria-disabled', canSync ? 'false' : 'true');
+	syncNowButton.disabled = disabled;
+	syncNowButton.setAttribute('aria-disabled', canSync ? 'false' : 'true');
+	for (const button of toolbar.querySelectorAll('.remote-tab-button')) {
+		button.setAttribute('aria-disabled', 'false');
+	}
+	for (const closeBtn of toolbar.querySelectorAll('.remote-tab-close')) {
+		closeBtn.disabled = Boolean(disconnectingRemoteName);
+	}
+	for (const control of remoteTree.querySelectorAll('#sync-all-checkbox, .remote-tree-sync-btn')) {
+		if (!control.classList.contains('is-inherited')) {
+			control.disabled = disabled;
+		}
+	}
+}
+
+function requireFolderSelected() {
+	const remote = getActiveRemote();
+	if (!remote) {
+		trigger_error('Connect a remote first.');
+		return false;
+	}
+	if (!remote.localFolder) {
+		trigger_error('Select a local sync folder first.');
+		return false;
+	}
+	return true;
+}
+
+function beginBusy() {
+	busyCount += 1;
+	updateBusyUI();
+}
+
+function endBusy() {
+	busyCount = Math.max(0, busyCount - 1);
+	updateBusyUI();
+}
+
+function applyStatus(status) {
+	if (!status) {
+		return;
+	}
+	progressBox.classList.toggle('indeterminate', Boolean(status.indeterminate));
+	progressBox.classList.toggle('is-error', Boolean(status.error));
+	if (status.indeterminate) {
+		progressFill.style.width = '';
+	} else if (status.active && typeof status.percent === 'number' && status.percent > 0) {
+		progressFill.style.width = `${Math.min(100, Math.max(0, status.percent))}%`;
+	} else {
+		progressFill.style.width = '0%';
+	}
+	progressLabel.textContent = status.text || 'Ready';
+	progressLabel.title = status.text || '';
+}
+
+window.onRcloneStatus = applyStatus;
+window.onRcloneSyncState = (state) => {
+	syncingRemoteName = state && state.syncing ? (state.remoteName || '') : '';
+	updateBusyUI();
+};
+
+function getActiveRemote() {
+	return remotes.find((item) => item.name === activeRemoteName) || null;
+}
+
+function formatSize(bytes) {
+	if (!bytes || bytes < 0) {
+		return '';
+	}
+	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+	let size = bytes;
+	let index = 0;
+	while (size >= 1024 && index < units.length - 1) {
+		size /= 1024;
+		index += 1;
+	}
+	return `${size >= 10 ? Math.round(size) : size.toFixed(1)} ${units[index]}`;
+}
+
+async function disconnectRemoteWithConfirm(remote) {
+	if (!remote || disconnectingRemoteName) {
+		return;
+	}
+	const confirmed = window.confirm(
+		`Disconnect ${remote.label}?\n\nAll saved sync settings and folder selections for this remote will be deleted. Your local files will stay untouched.`
+	);
+	if (!confirmed) {
+		return;
+	}
+	disconnectingRemoteName = remote.name;
+	beginBusy();
+	try {
+		await window.rcloneDisconnect(remote.name);
+		for (const key of [...treeCache.keys()]) {
+			if (key.startsWith(`${remote.name}:`)) {
+				treeCache.delete(key);
+			}
+		}
+		remotes = remotes.filter((item) => item.name !== remote.name);
+		activeRemoteName = remotes.length > 0 ? remotes[0].name : '';
+		renderTabs();
+		renderActivePanel();
+	} catch (error) {
+		const msg = String(error?.message || error);
+		applyStatus({ text: msg, error: true });
+		trigger_error(msg);
+	} finally {
+		disconnectingRemoteName = '';
+		endBusy();
+	}
+}
+
+function renderTabs() {
+	for (const existing of toolbar.querySelectorAll('.remote-tab-button')) {
+		existing.remove();
+	}
+	remoteEmptySlot.hidden = remotes.length > 0;
+	for (const remote of remotes) {
+		const tab = document.createElement('div');
+		tab.setAttribute('role', 'button');
+		tab.tabIndex = 0;
+		tab.className = 'pdf-action-button remote-tab-button';
+		tab.dataset.remoteName = remote.name;
+		tab.title = remote.label;
+		tab.setAttribute('aria-pressed', remote.name === activeRemoteName ? 'true' : 'false');
+		tab.setAttribute('aria-disabled', 'false');
+
+		tab.appendChild(createRemoteIcon(remote.type));
+		const label = document.createElement('span');
+		label.className = 'pdf-action-label';
+		label.textContent = remote.label;
+		tab.appendChild(label);
+
+		const closeBtn = document.createElement('button');
+		closeBtn.type = 'button';
+		closeBtn.className = 'remote-tab-close';
+		closeBtn.title = `Disconnect ${remote.label}`;
+		closeBtn.setAttribute('aria-label', `Disconnect ${remote.label}`);
+		closeBtn.textContent = '×';
+		closeBtn.disabled = Boolean(disconnectingRemoteName);
+		closeBtn.addEventListener('click', (event) => {
+			event.stopPropagation();
+			disconnectRemoteWithConfirm(remote);
+		});
+		tab.appendChild(closeBtn);
+
+		const activateTab = () => {
+			if (isBusy() || activeRemoteName === remote.name) {
+				return;
+			}
+			activeRemoteName = remote.name;
+			renderTabs();
+			renderActivePanel();
+		};
+		tab.addEventListener('click', activateTab);
+		tab.addEventListener('keydown', (event) => {
+			if (event.target !== tab) {
+				return;
+			}
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				activateTab();
+			}
+		});
+
+		toolbar.appendChild(tab);
+	}
+}
+
+function getSelectedItems(remote) {
+	return Array.isArray(remote?.selectedItems) ? remote.selectedItems : [];
+}
+
+function isDirectlySelected(remote, entryPath) {
+	return getSelectedItems(remote).some((item) => item.path === entryPath);
+}
+
+function isCoveredByParent(remote, entryPath) {
+	if (!remote) {
+		return false;
+	}
+	if (remote.syncAll) {
+		return true;
+	}
+	return getSelectedItems(remote).some((item) => item.isDir && entryPath.startsWith(`${item.path}/`));
+}
+
+function updateTreeSelectionUI() {
+	const remote = getActiveRemote();
+	if (!remote) {
+		return;
+	}
+	const allCheckbox = document.getElementById('sync-all-checkbox');
+	const countBadge = document.getElementById('remote-tree-count');
+	const selected = getSelectedItems(remote);
+	if (allCheckbox) {
+		allCheckbox.checked = Boolean(remote.syncAll);
+	}
+	if (countBadge) {
+		countBadge.textContent = remote.syncAll
+			? 'All items'
+			: selected.length === 0
+				? 'None selected'
+				: `${selected.length} selected`;
+	}
+	for (const btn of remoteTree.querySelectorAll('.remote-tree-sync-btn')) {
+		const path = btn.dataset.entryPath || '';
+		const inherited = isCoveredByParent(remote, path);
+		const direct = !inherited && isDirectlySelected(remote, path);
+		btn.classList.toggle('is-inherited', inherited);
+		btn.setAttribute('aria-pressed', direct ? 'true' : 'false');
+		btn.disabled = isBusy() || inherited;
+		if (inherited) {
+			btn.textContent = '✓ Sync';
+			btn.title = remote.syncAll ? 'Included by Sync All' : 'Included by parent folder';
+		} else if (direct) {
+			btn.textContent = '✓ Sync';
+			btn.title = 'Remove from sync';
+		} else {
+			btn.textContent = '+ Sync';
+			btn.title = 'Include in sync';
+		}
+	}
+}
+
+async function saveSelection(remote, syncAll, items) {
+	beginBusy();
+	try {
+		const updated = await window.rcloneSetSelection(remote.name, syncAll, items);
+		if (updated) {
+			remote.syncAll = Boolean(updated.syncAll);
+			remote.selectedItems = Array.isArray(updated.selectedItems) ? updated.selectedItems : [];
+		} else {
+			remote.syncAll = syncAll;
+			remote.selectedItems = items;
+		}
+		updateTreeSelectionUI();
+	} catch (error) {
+		applyStatus({ text: String(error?.message || error), error: true });
+		updateTreeSelectionUI();
+	} finally {
+		endBusy();
+	}
+}
+
+function createTreeSyncButton(remoteName, entry) {
+	const btn = document.createElement('button');
+	btn.type = 'button';
+	btn.className = 'remote-tree-sync-btn';
+	btn.dataset.entryPath = entry.Path;
+	btn.addEventListener('click', (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		const remote = getActiveRemote();
+		if (!remote || remote.name !== remoteName || isBusy() || isCoveredByParent(remote, entry.Path)) {
+			return;
+		}
+		const current = getSelectedItems(remote);
+		const exists = current.some((item) => item.path === entry.Path);
+		let next;
+		if (exists) {
+			next = current.filter((item) => item.path !== entry.Path);
+		} else {
+			// Drop redundant child selections when a parent folder is selected.
+			const base = entry.IsDir
+				? current.filter((item) => !item.path.startsWith(`${entry.Path}/`))
+				: current;
+			next = [...base, { path: entry.Path, isDir: Boolean(entry.IsDir) }];
+		}
+		saveSelection(remote, false, next);
+	});
+	return btn;
+}
+
+function createTreeHeader(remote) {
+	const header = document.createElement('div');
+	header.className = 'remote-tree-header';
+
+	const label = document.createElement('label');
+	label.className = 'remote-tree-all';
+	const checkbox = document.createElement('input');
+	checkbox.type = 'checkbox';
+	checkbox.id = 'sync-all-checkbox';
+	checkbox.checked = Boolean(remote.syncAll);
+	checkbox.addEventListener('change', () => {
+		const active = getActiveRemote();
+		if (!active || isBusy()) {
+			checkbox.checked = Boolean(active?.syncAll);
+			return;
+		}
+		const desired = checkbox.checked;
+		checkbox.checked = Boolean(active.syncAll);
+		saveSelection(active, desired, getSelectedItems(active));
+	});
+	const text = document.createElement('span');
+	text.textContent = 'Sync All';
+	label.append(checkbox, text);
+
+	const count = document.createElement('span');
+	count.className = 'remote-tree-count';
+	count.id = 'remote-tree-count';
+
+	header.append(label, count);
+	return header;
+}
+
+function renderEntries(remoteName, entries) {
+	if (!entries || entries.length === 0) {
+		const empty = document.createElement('div');
+		empty.className = 'remote-tree-empty';
+		empty.textContent = '(empty)';
+		return empty;
+	}
+
+	const list = document.createElement('ul');
+	list.className = 'remote-tree-list';
+
+	for (const entry of entries) {
+		const li = document.createElement('li');
+		if (entry.IsDir) {
+			const details = document.createElement('details');
+			details.className = 'remote-tree-folder';
+
+			const summary = document.createElement('summary');
+			const caret = document.createElement('span');
+			caret.className = 'remote-tree-caret';
+			caret.textContent = '▸';
+			const icon = document.createElement('span');
+			icon.setAttribute('aria-hidden', 'true');
+			icon.textContent = '📁';
+			const name = document.createElement('span');
+			name.className = 'remote-tree-name';
+			name.textContent = entry.Name;
+			summary.append(caret, icon, name, createTreeSyncButton(remoteName, entry));
+			details.appendChild(summary);
+
+			let loaded = false;
+			details.addEventListener('toggle', async () => {
+				if (!details.open || loaded || isBusy()) {
+					return;
+				}
+				const cacheKey = `${remoteName}:${entry.Path}`;
+				if (treeCache.has(cacheKey)) {
+					loaded = true;
+					details.appendChild(renderEntries(remoteName, treeCache.get(cacheKey)));
+					updateTreeSelectionUI();
+					return;
+				}
+				beginBusy();
+				try {
+					const children = await window.rcloneListPath(remoteName, entry.Path);
+					const items = Array.isArray(children) ? children : [];
+					treeCache.set(cacheKey, items);
+					loaded = true;
+					details.appendChild(renderEntries(remoteName, items));
+					updateTreeSelectionUI();
+				} catch (error) {
+					details.open = false;
+					const msg = String(error?.message || error);
+					if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+						applyStatus({ text: msg, error: true });
+					}
+				} finally {
+					endBusy();
+				}
+			});
+
+			li.appendChild(details);
+		} else {
+			const row = document.createElement('div');
+			row.className = 'remote-tree-file';
+			const icon = document.createElement('span');
+			icon.setAttribute('aria-hidden', 'true');
+			icon.textContent = '📄';
+			const name = document.createElement('span');
+			name.className = 'remote-tree-name';
+			name.textContent = entry.Name;
+			name.title = entry.Path;
+			row.append(icon, name);
+
+			const sizeText = formatSize(entry.Size);
+			if (sizeText) {
+				const size = document.createElement('span');
+				size.className = 'remote-tree-size';
+				size.textContent = sizeText;
+				row.appendChild(size);
+			}
+			row.appendChild(createTreeSyncButton(remoteName, entry));
+			li.appendChild(row);
+		}
+		list.appendChild(li);
+	}
+
+	return list;
+}
+
+async function loadRootTree(remoteName) {
+	const remote = getActiveRemote();
+	const cacheKey = `${remoteName}:`;
+	if (treeCache.has(cacheKey)) {
+		emptyStateBox.hidden = true;
+		remoteTree.replaceChildren(createTreeHeader(remote), renderEntries(remoteName, treeCache.get(cacheKey)));
+		remoteTree.hidden = false;
+		updateTreeSelectionUI();
+		return;
+	}
+	remoteTree.replaceChildren();
+	remoteTree.hidden = true;
+	emptyStateMessage.textContent = '⏳ Loading your files...';
+	emptyStateBox.hidden = false;
+	beginBusy();
+	try {
+		const entries = await window.rcloneListPath(remoteName, '');
+		const items = Array.isArray(entries) ? entries : [];
+		treeCache.set(cacheKey, items);
+		if (activeRemoteName === remoteName) {
+			const current = getActiveRemote();
+			emptyStateBox.hidden = true;
+			remoteTree.replaceChildren(createTreeHeader(current), renderEntries(remoteName, items));
+			remoteTree.hidden = false;
+			updateTreeSelectionUI();
+		}
+	} catch (error) {
+		const msg = String(error?.message || error);
+		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+			applyStatus({ text: msg, error: true });
+			if (activeRemoteName === remoteName) {
+				emptyStateMessage.textContent = msg;
+				emptyStateBox.hidden = false;
+			}
+		}
+	} finally {
+		endBusy();
+	}
+}
+
+function setFolderButtonContent(iconText, labelText) {
+	const icon = document.createElement('span');
+	icon.setAttribute('aria-hidden', 'true');
+	icon.textContent = iconText;
+	const label = document.createElement('span');
+	label.className = 'remote-folder-label';
+	label.textContent = labelText;
+	folderActionButton.replaceChildren(icon, label);
+}
+
+function renderActivePanel() {
+	const remote = getActiveRemote();
+	if (!remote) {
+		folderActionButton.classList.remove('is-connected');
+		setFolderButtonContent('📁', 'Select Local Folder');
+		folderActionButton.title = 'Connect a remote first';
+		emptyStateMessage.textContent = 'Connect a remote with ➕ to choose which folders to sync.';
+		emptyStateBox.hidden = false;
+		remoteTree.replaceChildren();
+		remoteTree.hidden = true;
+		syncIntervalSelect.value = '';
+		syncModeSelect.value = 'bisync';
+		updateBusyUI();
+		return;
+	}
+
+	syncIntervalSelect.value = remote.syncInterval || '';
+	syncModeSelect.value = remote.syncMode || 'bisync';
+	if (!remote.localFolder) {
+		folderActionButton.classList.remove('is-connected');
+		setFolderButtonContent('📁', 'Select Local Folder');
+		folderActionButton.title = 'Select local folder';
+		updateBusyUI();
+		loadRootTree(remote.name);
+		return;
+	}
+
+	folderActionButton.classList.add('is-connected');
+	setFolderButtonContent('🔌', `Connected: ${remote.localFolder}`);
+	folderActionButton.title = `Connected: ${remote.localFolder}`;
+	updateBusyUI();
+	loadRootTree(remote.name);
+}
+
+addRemoteSelect.addEventListener('change', async () => {
+	const providerType = addRemoteSelect.value;
+	const selectedOption = addRemoteSelect.options[addRemoteSelect.selectedIndex];
+	const providerLabel = selectedOption ? selectedOption.textContent.trim() : providerType;
+	addRemoteSelect.value = '';
+	if (!providerType || isBusy()) {
+		return;
+	}
+
+	beginBusy();
+	try {
+		const created = await window.rcloneConnect(providerType, providerLabel);
+		if (created && created.name) {
+			remotes.push(created);
+			activeRemoteName = created.name;
+			renderTabs();
+			renderActivePanel();
+		}
+	} catch (error) {
+		const msg = String(error?.message || error);
+		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+			applyStatus({ text: msg, error: true });
+		}
+	} finally {
+		endBusy();
+	}
+});
+
+folderActionButton.addEventListener('click', async () => {
+	if (isBusy()) {
+		return;
+	}
+	const remote = getActiveRemote();
+	if (!remote) {
+		trigger_error('Connect a remote first.');
+		return;
+	}
+	if (remote.localFolder) {
+		trigger_warning(
+			`Changing the local folder is not supported for compatibility. Disconnect ${remote.label} using × and reconnect to choose a different folder.`,
+			true
+		);
+		return;
+	}
+
+	beginBusy();
+	try {
+		const updated = await window.rcloneSelectFolder(remote.name);
+		if (updated && updated.localFolder) {
+			remote.localFolder = updated.localFolder;
+			renderActivePanel();
+		}
+	} catch (error) {
+		const msg = String(error?.message || error);
+		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+			applyStatus({ text: msg, error: true });
+		}
+	} finally {
+		endBusy();
+	}
+});
+
+function guardSyncSelect(selectElement) {
+	selectElement.addEventListener('mousedown', (event) => {
+		if (isBusy() || selectElement.getAttribute('aria-disabled') !== 'true') {
+			return;
+		}
+		event.preventDefault();
+		requireFolderSelected();
+	});
+	selectElement.addEventListener('keydown', (event) => {
+		if (isBusy() || selectElement.getAttribute('aria-disabled') !== 'true') {
+			return;
+		}
+		if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+			event.preventDefault();
+			requireFolderSelected();
+		}
+	});
+}
+
+guardSyncSelect(syncIntervalSelect);
+guardSyncSelect(syncModeSelect);
+
+syncNowButton.addEventListener('click', async () => {
+	if (isBusy() || !requireFolderSelected()) {
+		return;
+	}
+	const remote = getActiveRemote();
+	if (!remote.syncAll && getSelectedItems(remote).length === 0) {
+		trigger_error('Select at least one folder or file to sync, or enable Sync All.');
+		return;
+	}
+	beginBusy();
+	try {
+		await window.rcloneSyncNow(remote.name);
+	} catch (error) {
+		const msg = String(error?.message || error);
+		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+			applyStatus({ text: msg, error: true });
+			trigger_error(msg);
+		}
+	} finally {
+		endBusy();
+	}
+});
+
+syncIntervalSelect.addEventListener('change', async () => {
+	const remote = getActiveRemote();
+	if (!remote || isBusy()) {
+		syncIntervalSelect.value = remote ? (remote.syncInterval || '') : '';
+		return;
+	}
+	const previous = remote.syncInterval || '';
+	const next = syncIntervalSelect.value;
+	syncIntervalSelect.value = previous;
+	beginBusy();
+	try {
+		const updated = await window.rcloneSetInterval(remote.name, next);
+		remote.syncInterval = updated ? (updated.syncInterval || '') : next;
+		syncIntervalSelect.value = remote.syncInterval;
+	} catch (error) {
+		syncIntervalSelect.value = previous;
+		applyStatus({ text: String(error?.message || error), error: true });
+	} finally {
+		endBusy();
+	}
+});
+
+syncModeSelect.addEventListener('change', async () => {
+	const remote = getActiveRemote();
+	if (!remote || isBusy()) {
+		syncModeSelect.value = remote ? (remote.syncMode || 'bisync') : 'bisync';
+		return;
+	}
+	const previous = remote.syncMode || 'bisync';
+	const next = syncModeSelect.value;
+	syncModeSelect.value = previous;
+	beginBusy();
+	try {
+		const updated = await window.rcloneSetSyncMode(remote.name, next);
+		remote.syncMode = updated ? (updated.syncMode || 'bisync') : next;
+		syncModeSelect.value = remote.syncMode;
+	} catch (error) {
+		syncModeSelect.value = previous;
+		applyStatus({ text: String(error?.message || error), error: true });
+	} finally {
+		endBusy();
+	}
+});
+
+async function initialize() {
+	if (typeof window.rcloneGetState !== 'function') {
+		return;
+	}
+	try {
+		const saved = await window.rcloneGetState();
+		remotes = Array.isArray(saved) ? saved : [];
+		activeRemoteName = remotes.length > 0 ? remotes[0].name : '';
+		renderTabs();
+		renderActivePanel();
+	} catch (error) {
+		applyStatus({ text: String(error?.message || error), error: true });
+	}
+}
+
+initialize();

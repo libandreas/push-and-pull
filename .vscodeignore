@@ -54,3 +54,4 @@ go.sum
 .build-version.json
 common/build-desktop.*
 common/publish-desktop.go
+common/errors-handler.*

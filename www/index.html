@@ -4,13 +4,16 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>Rclone Sync</title>
+	<title>Rclone Sync (formerly Push &amp; Pull)</title>
 	<link rel="icon" type="image/png" href="../favicon-4.png">
 	<link rel="stylesheet" href="theme.css">
+	<link rel="stylesheet" href="../common/errors-handler.css">
+	<script defer src="../common/errors-handler.js"></script>
+	<script defer src="app.js"></script>
 </head>
 
 <body class="with-chat" id="chat-body">
-	<div class="pdf-source-actions">
+	<div class="pdf-source-actions" id="remote-toolbar">
 		<div class="pdf-action-button add-remote-control" title="Connect Remote">
 			<span aria-hidden="true">➕</span>
 			<select id="add-remote-select" aria-label="Connect Remote" title="Connect Remote">
@@ -86,23 +89,54 @@
 				<option value="zoho">Zoho WorkDrive</option>
 			</select>
 		</div>
-		<button class="pdf-action-button" type="button" id="test-google-drive-button" title="Google Drive" aria-label="Google Drive">
-			<img src="google-drive.svg" alt="" width="20" height="20">
-			<span class="pdf-action-label">Google Drive</span>
-		</button>
-		<button class="pdf-action-button" type="button" id="test-onedrive-button" title="OneDrive" aria-label="OneDrive">
-			<img src="onedrive.svg" alt="" width="20" height="20">
-			<span class="pdf-action-label">OneDrive</span>
-		</button>
+		<div class="pdf-action-button remote-empty-slot" id="remote-empty-slot">
+			<span aria-hidden="true">👤</span>
+			<span>No remotes connected</span>
+		</div>
 	</div>
 
 	<main class="sync-screen">
-		<div class="document-progress-row" id="sync-status-row" hidden>
+		<div class="document-progress-row" id="sync-status-row">
 			<div class="document-progress" id="sync-progress" aria-label="Status">
 				<div class="document-progress-fill" id="sync-progress-fill"></div>
-				<div class="document-progress-label" id="sync-progress-label" role="status"></div>
+				<div class="document-progress-label" id="sync-progress-label" role="status">Ready</div>
 			</div>
 		</div>
+
+		<section id="remote-panel" class="remote-panel">
+			<button type="button" id="remote-folder-action" class="pdf-action-button remote-full-button" aria-disabled="true">📁 Select Local Folder</button>
+			<div id="remote-empty-state" class="pdf-search-empty-state">
+				<img src="../favicon-4.png" alt="">
+				<span id="remote-empty-message">Connect a remote with ➕ to choose which folders to sync.</span>
+			</div>
+			<div id="remote-tree" class="remote-tree" hidden></div>
+		</section>
+
+		<footer class="sync-bottom-actions">
+			<select id="sync-interval-select" class="pdf-action-button sync-interval-select" aria-label="Select sync interval" title="Select sync interval" aria-disabled="true">
+				<option value="">🕒 Select sync interval</option>
+				<option value="5m">🕒 Every 5 minutes</option>
+				<option value="10m">🕒 Every 10 minutes</option>
+				<option value="15m">🕒 Every 15 minutes</option>
+				<option value="30m">🕒 Every 30 minutes</option>
+				<option value="1h">🕒 Every 1 hour</option>
+				<option value="2h">🕒 Every 2 hours</option>
+				<option value="6h">🕒 Every 6 hours</option>
+				<option value="12h">🕒 Every 12 hours</option>
+				<option value="24h">🕒 Every day</option>
+			</select>
+			<select id="sync-mode-select" class="pdf-action-button sync-mode-select" aria-label="Sync mode" title="Sync mode" aria-disabled="true">
+				<option value="bisync">↔️ Bidirectional (Two-Way)</option>
+				<option value="backup">⬆️ Backup to Cloud</option>
+				<option value="mirror-up">⏫ Mirror to Cloud</option>
+				<option value="download">⬇️ Download Only</option>
+				<option value="mirror-down">⏬ Mirror from Cloud</option>
+			</select>
+			<button type="button" id="sync-now-button" class="pdf-action-button sync-now-button" title="Sync Now" aria-label="Sync Now" aria-disabled="true">
+				<span aria-hidden="true">🔄</span>
+				<span class="pdf-action-label">Sync Now</span>
+			</button>
+		</footer>
 	</main>
 </body>
 
