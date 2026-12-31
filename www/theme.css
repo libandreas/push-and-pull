@@ -590,9 +590,20 @@ img {
 	line-height: 1.45;
 }
 
+#remove-copy-path,
+#remove-copy-message,
 #share-folder {
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
+}
+
+#remove-copy-message {
+	max-height: 35vh;
+	overflow: auto;
+}
+
+.sync-dialog[aria-busy="true"] button {
+	cursor: wait;
 }
 
 #share-url {

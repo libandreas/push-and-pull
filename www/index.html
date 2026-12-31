@@ -139,6 +139,16 @@
 		</footer>
 	</main>
 
+	<dialog id="remove-copy-dialog" class="sync-dialog" aria-labelledby="remove-copy-title" aria-describedby="remove-copy-path remove-copy-message">
+		<h2 id="remove-copy-title"></h2>
+		<p id="remove-copy-path"></p>
+		<p id="remove-copy-message" aria-live="polite"></p>
+		<div class="sync-dialog-actions">
+			<button type="button" id="remove-copy-cancel" class="pdf-action-button" autofocus>❌ Cancel</button>
+			<button type="button" id="remove-copy-confirm" class="pdf-action-button sync-dialog-danger">🗑️ Delete and continue</button>
+		</div>
+	</dialog>
+
 	<dialog id="share-dialog" class="sync-dialog" aria-labelledby="share-title" aria-describedby="share-message">
 		<h2 id="share-title">Share folder publicly?</h2>
 		<p id="share-folder"></p>

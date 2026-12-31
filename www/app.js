@@ -20,6 +20,7 @@ const disconnectDialogMessage = document.getElementById('disconnect-dialog-messa
 
 let remotes = [];
 let activeRemoteName = '';
+const activeTabKey = 'desktop.activeRemoteName';
 let busyCount = 0;
 const syncingRemotes = new Set();
 const remoteStatuses = new Map();
@@ -247,9 +248,7 @@ async function disconnectRemoteWithConfirm(remote) {
 			}
 		}
 		remotes = remotes.filter((item) => item.name !== remote.name);
-		if (activeRemoteName === remote.name) activeRemoteName = remotes[0]?.name || '';
-		renderTabs();
-		renderActivePanel();
+		selectRemoteTab(activeRemoteName);
 	} catch (error) {
 		const msg = String(error?.message || error);
 		applyStatus({ text: msg, error: true }, remote.name);
@@ -258,6 +257,21 @@ async function disconnectRemoteWithConfirm(remote) {
 		disconnectingRemoteName = '';
 		endBusy();
 	}
+}
+
+function selectRemoteTab(name) {
+	activeRemoteName = remotes.find(remote => remote.name === name)?.name || remotes[0]?.name || '';
+	try {
+		if (activeRemoteName) {
+			localStorage.setItem(activeTabKey, activeRemoteName);
+		} else {
+			localStorage.removeItem(activeTabKey);
+		}
+	} catch (error) {
+		console.warn(`Could not save the selected tab: ${error}`);
+	}
+	renderTabs();
+	renderActivePanel();
 }
 
 function renderTabs() {
@@ -299,9 +313,7 @@ function renderTabs() {
 			if (busyCount > 0 || activeRemoteName === remote.name) {
 				return;
 			}
-			activeRemoteName = remote.name;
-			renderTabs();
-			renderActivePanel();
+			selectRemoteTab(remote.name);
 		};
 		tab.addEventListener('click', activateTab);
 		tab.addEventListener('keydown', (event) => {
@@ -366,7 +378,7 @@ function updateTreeSelectionUI() {
 			btn.title = remote.syncAll ? 'Included by Sync all' : 'Included by parent folder';
 		} else if (direct) {
 			btn.textContent = '✔️ Sync';
-			btn.title = 'Remove from sync';
+			btn.title = remote.localFolder ? 'Stop syncing and delete the local copy' : 'Remove from sync';
 		} else {
 			btn.textContent = '➕ Sync';
 			btn.title = 'Include in sync';
@@ -394,6 +406,77 @@ async function saveSelection(remote, syncAll, items) {
 	}
 }
 
+const removeDialog = document.getElementById('remove-copy-dialog');
+const removeCancel = document.getElementById('remove-copy-cancel');
+const removeConfirm = document.getElementById('remove-copy-confirm');
+
+removeCancel.addEventListener('click', () => removeDialog.close());
+removeDialog.addEventListener('cancel', event => {
+	if (removeDialog.getAttribute('aria-busy') === 'true') event.preventDefault();
+});
+removeDialog.addEventListener('close', () => {
+	removeConfirm.onclick = null;
+});
+
+function confirmLocalRemoval(remote, entry) {
+	const title = document.getElementById('remove-copy-title');
+	const message = document.getElementById('remove-copy-message');
+	const item = { path: entry.Path, isDir: Boolean(entry.IsDir) };
+	const localFolder = remote.localFolder;
+	const separator = window.desktopPlatform === 'windows' ? '\\' : '/';
+	const localPath = `${localFolder.endsWith(separator) ? localFolder : localFolder + separator}${entry.Path.split('/').join(separator)}`;
+	title.textContent = item.isDir ? 'Stop syncing this folder?' : 'Stop syncing this file?';
+	document.getElementById('remove-copy-path').textContent = `${remoteDisplayName(remote)}\n${localPath}`;
+	message.textContent = item.isDir
+		? 'This permanently deletes the local folder and everything in it. Unsynced files will be lost. Files already in the cloud won’t be deleted.'
+		: 'This permanently deletes the local file. Unsynced changes will be lost. Any copy already in the cloud won’t be deleted.';
+	removeCancel.textContent = '❌ Cancel';
+	removeConfirm.textContent = '🗑️ Delete and continue';
+	removeConfirm.onclick = async () => {
+		removeDialog.setAttribute('aria-busy', 'true');
+		removeCancel.disabled = true;
+		removeConfirm.disabled = true;
+		title.textContent = 'Deleting local copy…';
+		message.textContent = 'Please wait while the local copy is removed.';
+		removeConfirm.textContent = '⏳ Please wait…';
+		beginBusy();
+		try {
+			const updated = await window.rcloneRemoveLocalCopy(remote.name, localFolder, item);
+			remote.selectedItems = updated.selectedItems || [];
+			updateTreeSelectionUI();
+			applyStatus({ text: 'Ready' }, remote.name);
+			removeDialog.close();
+		} catch (error) {
+			const detail = String(error?.message || error);
+			title.textContent = 'Could not remove local copy';
+			message.textContent = detail;
+			removeCancel.textContent = 'Close';
+			removeConfirm.textContent = 'Retry';
+			try {
+				const saved = await window.rcloneGetState();
+				const current = saved.find(record => record.name === remote.name);
+				if (current) {
+					remote.selectedItems = current.selectedItems || [];
+					remote.syncAll = Boolean(current.syncAll);
+					updateTreeSelectionUI();
+					if (!isDirectlySelected(remote, item.path)) {
+						message.textContent = `Sync is off for this item. Some local files may remain.\n\n${detail}`;
+					}
+				}
+			} catch (refreshError) {
+				message.textContent += `\n\n${refreshError?.message || refreshError}`;
+			}
+			applyStatus({ text: detail, error: true }, remote.name);
+		} finally {
+			removeDialog.removeAttribute('aria-busy');
+			removeCancel.disabled = false;
+			removeConfirm.disabled = false;
+			endBusy();
+		}
+	};
+	removeDialog.showModal();
+}
+
 function createTreeSyncButton(remoteName, entry) {
 	const btn = document.createElement('button');
 	btn.type = 'button';
@@ -410,6 +493,10 @@ function createTreeSyncButton(remoteName, entry) {
 		const exists = current.some((item) => item.path === entry.Path);
 		let next;
 		if (exists) {
+			if (remote.localFolder) {
+				confirmLocalRemoval(remote, entry);
+				return;
+			}
 			next = current.filter((item) => item.path !== entry.Path);
 		} else {
 			// Drop redundant child selections when a parent folder is selected.
@@ -769,9 +856,7 @@ addRemoteSelect.addEventListener('change', async () => {
 		const created = await window.rcloneConnect(providerType, providerLabel);
 		if (created && created.name) {
 			remotes.push(created);
-			activeRemoteName = created.name;
-			renderTabs();
-			renderActivePanel();
+			selectRemoteTab(created.name);
 		}
 	} catch (error) {
 		const msg = String(error?.message || error);
@@ -915,9 +1000,13 @@ async function initialize() {
 	try {
 		const saved = await window.rcloneGetState();
 		remotes = Array.isArray(saved) ? saved : [];
-		activeRemoteName = remotes.length > 0 ? remotes[0].name : '';
-		renderTabs();
-		renderActivePanel();
+		let lastTab;
+		try {
+			lastTab = localStorage.getItem(activeTabKey);
+		} catch (error) {
+			console.warn(`Could not read the selected tab: ${error}`);
+		}
+		selectRemoteTab(lastTab);
 		await window.rcloneSyncOnOpen();
 	} catch (error) {
 		applyStatus({ text: String(error?.message || error), error: true });
