@@ -185,10 +185,13 @@ window.onRcloneSyncState = (state) => {
 		syncingRemotes.add(state.remoteName);
 		applyStatus({ text: 'Syncing…', active: true, indeterminate: true }, state.remoteName);
 	} else {
-		syncingRemotes.delete(state.remoteName);
-		clearTreeCache(state.remoteName);
-		if (activeRemoteName === state.remoteName) {
-			loadRootTree(state.remoteName);
+		const wasSyncing = syncingRemotes.delete(state.remoteName);
+		if (wasSyncing) {
+			if (activeRemoteName === state.remoteName) {
+				refreshRootTreeSilently(state.remoteName);
+			} else {
+				clearTreeCache(state.remoteName);
+			}
 		}
 	}
 	updateBusyUI();
@@ -461,9 +464,10 @@ function confirmLocalRemoval(remote, entry) {
 			applyStatus({ text: 'Ready' }, remote.name);
 			removeDialog.close();
 			if (entry.LocalOnly) {
-				clearTreeCache(remote.name);
 				if (activeRemoteName === remote.name) {
-					loadRootTree(remote.name);
+					refreshRootTreeSilently(remote.name);
+				} else {
+					clearTreeCache(remote.name);
 				}
 			}
 		} catch (error) {
@@ -898,6 +902,64 @@ function renderEntries(remoteName, entries) {
 	}
 
 	return list;
+}
+
+function sameTreeEntries(a, b) {
+	if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+		return false;
+	}
+	for (let i = 0; i < a.length; i += 1) {
+		if (
+			a[i].Path !== b[i].Path ||
+			Boolean(a[i].IsDir) !== Boolean(b[i].IsDir) ||
+			Boolean(a[i].LocalOnly) !== Boolean(b[i].LocalOnly) ||
+			(a[i].Size || 0) !== (b[i].Size || 0)
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+async function refreshRootTreeSilently(remoteName) {
+	const remote = remotes.find((item) => item.name === remoteName);
+	if (!remote) return;
+	const cacheKey = `${remoteName}:`;
+	const previous = treeCache.get(cacheKey) || null;
+	clearTreeCache(remoteName);
+	try {
+		const entries = await window.rcloneListPath(remoteName, '');
+		if (!remotes.includes(remote)) return;
+		let items = Array.isArray(entries) ? entries : [];
+		if (remote.localFolder && typeof window.rcloneListLocalPath === 'function') {
+			try {
+				const localEntries = await window.rcloneListLocalPath(remoteName, '');
+				if (!remotes.includes(remote)) return;
+				if (Array.isArray(localEntries) && localEntries.length > 0) {
+					items = mergeLocalEntries(items, localEntries, '').items;
+				}
+			} catch (localError) {
+				const msg = String(localError?.message || localError);
+				if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+					console.warn(`Could not list local folder "" for ${remoteName}: ${msg}`);
+				}
+			}
+		}
+		treeCache.set(cacheKey, items);
+		if (activeRemoteName !== remoteName) return;
+		if (previous && !remoteTree.hidden && sameTreeEntries(previous, items)) {
+			return;
+		}
+		emptyStateBox.hidden = true;
+		remoteTree.replaceChildren(createTreeHeader(remote), renderEntries(remoteName, items));
+		remoteTree.hidden = false;
+		updateTreeSelectionUI();
+	} catch (error) {
+		const msg = String(error?.message || error);
+		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+			console.warn(`Could not refresh tree for ${remoteName}: ${msg}`);
+		}
+	}
 }
 
 async function loadRootTree(remoteName) {
