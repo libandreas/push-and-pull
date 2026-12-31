@@ -11,6 +11,8 @@
 
 ## Code and tools
 
+- In `libandreas/push-and-pull` only, use rclone exclusively for all remote operations in the desktop app and editor extensions, including authentication, account details, diagnostics, file listing, transfers and synchronization. Never call provider APIs directly (including Yandex ID, Yandex Disk and Google Drive), or use separate FTP, SFTP, WebDAV or other protocol clients, classes or libraries. If rclone does not expose a capability, explain the limitation and use only information available through rclone. This rule also applies to tests and manual troubleshooting.
+
 - For PHP pages, group dependencies (`include_once` and `require_once`) at the top of the file. Keep functions and request handling above the HTML. Handle requests in the same page, exiting for a standalone response or continuing to render the page. Keep inline PHP limited to rendering, with layout includes such as the header and footer in their display positions. Use JavaScript only when the page requires it.
 
 - Add or run automatic data migrations only when the user explicitly requests them. When changing storage destinations, leave existing data in place unless the user explicitly asks to copy, move or delete it.

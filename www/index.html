@@ -126,11 +126,11 @@
 				<option value="24h">🕒 Every day</option>
 			</select>
 			<select id="sync-mode-select" class="pdf-action-button sync-mode-select" aria-label="Sync mode" title="Sync mode" aria-disabled="true">
-				<option value="bisync">↔️ Bidirectional (Two-Way)</option>
-				<option value="backup">⬆️ Backup to Cloud</option>
-				<option value="mirror-up">⏫ Mirror to Cloud</option>
-				<option value="download">⬇️ Download Only</option>
-				<option value="mirror-down">⏬ Mirror from Cloud</option>
+				<option value="bisync">↔️ Two-Way Sync (rclone bisync)</option>
+				<option value="backup">⬆️ Backup to Cloud (rclone copy)</option>
+				<option value="mirror-up">⏫ Mirror to Cloud (rclone sync)</option>
+				<option value="download">⬇️ Download Only (rclone copy)</option>
+				<option value="mirror-down">⏬ Mirror from Cloud (rclone sync)</option>
 			</select>
 			<button type="button" id="sync-now-button" class="pdf-action-button sync-now-button" title="Sync Now" aria-label="Sync Now" aria-disabled="true">
 				<span aria-hidden="true">🔄</span>

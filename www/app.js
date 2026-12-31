@@ -189,8 +189,13 @@ function formatSize(bytes) {
 	return `${size >= 10 ? Math.round(size) : size.toFixed(1)} ${units[index]}`;
 }
 
+function remoteDisplayName(remote) {
+	const number = remote.name.match(/_(\d+)$/)?.[1] || '1';
+	return `${remote.label} (${remote.email?.trim() || number})`;
+}
+
 function confirmDisconnectDialog(remote) {
-	disconnectDialogTitle.textContent = `Disconnect ${remote.label}?`;
+	disconnectDialogTitle.textContent = `Disconnect ${remoteDisplayName(remote)}?`;
 	disconnectDialogMessage.textContent =
 		'All saved sync settings and folder selections for this remote will be deleted. Your local files will stay untouched.';
 	return new Promise((resolve) => {
@@ -245,21 +250,22 @@ function renderTabs() {
 		tab.tabIndex = 0;
 		tab.className = 'pdf-action-button remote-tab-button';
 		tab.dataset.remoteName = remote.name;
-		tab.title = remote.label;
+		const displayName = remoteDisplayName(remote);
+		tab.title = displayName;
 		tab.setAttribute('aria-pressed', remote.name === activeRemoteName ? 'true' : 'false');
 		tab.setAttribute('aria-disabled', 'false');
 
 		tab.appendChild(createRemoteIcon(remote.type));
 		const label = document.createElement('span');
 		label.className = 'pdf-action-label';
-		label.textContent = remote.label;
+		label.textContent = displayName;
 		tab.appendChild(label);
 
 		const closeBtn = document.createElement('button');
 		closeBtn.type = 'button';
 		closeBtn.className = 'remote-tab-close';
-		closeBtn.title = `Disconnect ${remote.label}`;
-		closeBtn.setAttribute('aria-label', `Disconnect ${remote.label}`);
+		closeBtn.title = `Disconnect ${displayName}`;
+		closeBtn.setAttribute('aria-label', closeBtn.title);
 		closeBtn.textContent = '×';
 		closeBtn.disabled = Boolean(disconnectingRemoteName);
 		closeBtn.addEventListener('click', (event) => {
@@ -641,7 +647,7 @@ folderActionButton.addEventListener('click', async () => {
 	}
 	if (remote.localFolder) {
 		trigger_warning(
-			`Changing the local folder is not supported for compatibility. Disconnect ${remote.label} using × and reconnect to choose a different folder.`,
+			`To choose another local folder, click × to disconnect ${remoteDisplayName(remote)}, then reconnect it.`,
 			true
 		);
 		return;
