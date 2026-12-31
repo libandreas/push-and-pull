@@ -14,10 +14,10 @@
 
 <body class="with-chat" id="chat-body">
 	<div class="pdf-source-actions" id="remote-toolbar">
-		<div class="pdf-action-button add-remote-control" title="Connect Remote">
+		<div class="pdf-action-button add-remote-control" title="Connect remote">
 			<span aria-hidden="true">➕</span>
-			<select id="add-remote-select" aria-label="Connect Remote" title="Connect Remote">
-				<option value="" disabled selected hidden>Connect Remote</option>
+			<select id="add-remote-select" aria-label="Connect remote" title="Connect remote">
+				<option value="" disabled selected hidden>Connect remote</option>
 				<option value="fichier">1Fichier</option>
 				<option value="netstorage">Akamai NetStorage</option>
 				<option value="alias">Alias</option>
@@ -104,7 +104,7 @@
 		</div>
 
 		<section id="remote-panel" class="remote-panel">
-			<button type="button" id="remote-folder-action" class="pdf-action-button remote-full-button" aria-disabled="true">📁 Select Local Folder</button>
+			<button type="button" id="remote-folder-action" class="pdf-action-button remote-full-button" aria-disabled="true">📁 Select local folder</button>
 			<div id="remote-empty-state" class="pdf-search-empty-state">
 				<img src="../favicon-4.png" alt="">
 				<span id="remote-empty-message">Connect a remote with ➕ to choose which folders to sync.</span>
@@ -126,15 +126,15 @@
 				<option value="24h">🕒 Every day</option>
 			</select>
 			<select id="sync-mode-select" class="pdf-action-button sync-mode-select" aria-label="Sync mode" title="Sync mode" aria-disabled="true">
-				<option value="bisync">↔️ Two-Way Sync (rclone bisync)</option>
-				<option value="backup">⬆️ Backup to Cloud (rclone copy)</option>
-				<option value="mirror-up">⏫ Mirror to Cloud (rclone sync)</option>
-				<option value="download">⬇️ Download Only (rclone copy)</option>
-				<option value="mirror-down">⏬ Mirror from Cloud (rclone sync)</option>
+				<option value="bisync">↔️ Two-way sync (rclone bisync)</option>
+				<option value="backup">⬆️ Backup to cloud (rclone copy)</option>
+				<option value="mirror-up">⏫ Mirror to cloud (rclone sync)</option>
+				<option value="download">⬇️ Download only (rclone copy)</option>
+				<option value="mirror-down">⏬ Mirror from cloud (rclone sync)</option>
 			</select>
-			<button type="button" id="sync-now-button" class="pdf-action-button sync-now-button" title="Sync Now" aria-label="Sync Now" aria-disabled="true">
+			<button type="button" id="sync-now-button" class="pdf-action-button sync-now-button" title="Sync now" aria-label="Sync now" aria-disabled="true">
 				<span aria-hidden="true">🔄</span>
-				<span class="pdf-action-label">Sync Now</span>
+				<span class="pdf-action-label">Sync now</span>
 			</button>
 		</footer>
 	</main>

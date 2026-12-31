@@ -362,13 +362,13 @@ function updateTreeSelectionUI() {
 		btn.setAttribute('aria-pressed', direct ? 'true' : 'false');
 		btn.disabled = isBusy() || inherited;
 		if (inherited) {
-			btn.textContent = '✓ Sync';
-			btn.title = remote.syncAll ? 'Included by Sync All' : 'Included by parent folder';
+			btn.textContent = '✔️ Sync';
+			btn.title = remote.syncAll ? 'Included by Sync all' : 'Included by parent folder';
 		} else if (direct) {
-			btn.textContent = '✓ Sync';
+			btn.textContent = '✔️ Sync';
 			btn.title = 'Remove from sync';
 		} else {
-			btn.textContent = '+ Sync';
+			btn.textContent = '➕ Sync';
 			btn.title = 'Include in sync';
 		}
 	}
@@ -444,7 +444,7 @@ function createTreeHeader(remote) {
 		saveSelection(active, desired, getSelectedItems(active));
 	});
 	const text = document.createElement('span');
-	text.textContent = 'Sync All';
+	text.textContent = 'Sync all';
 	label.append(checkbox, text);
 
 	const startupLabel = document.createElement('label');
@@ -477,6 +477,43 @@ function createTreeHeader(remote) {
 	return header;
 }
 
+function appendFolderLinks(summary, provider, entry) {
+	let url;
+	if (provider === 'yandex' && entry.Path) {
+		const path = entry.Path.split('/').map(encodeURIComponent).join('/');
+		url = `https://disk.yandex.com/client/disk/${path}`;
+	} else if (provider === 'drive' && entry.ID) {
+		url = `https://drive.google.com/drive/folders/${encodeURIComponent(entry.ID)}`;
+	} else {
+		return;
+	}
+
+	for (const copy of [false, true]) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'remote-tree-link-btn';
+		button.textContent = copy ? '🔗 Link' : '🔍 Open';
+		button.title = copy ? 'Copy private folder link' : 'Open folder in browser';
+		button.setAttribute('aria-label', `${button.title}: ${entry.Name}`);
+		button.addEventListener('click', async (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			try {
+				if (copy) {
+					await navigator.clipboard.writeText(url);
+					button.textContent = '✔️ Copied';
+					setTimeout(() => { button.textContent = '🔗 Link'; }, 1500);
+				} else {
+					await window.openInDefaultBrowser(url);
+				}
+			} catch (error) {
+				trigger_error(String(error?.message || error));
+			}
+		});
+		summary.appendChild(button);
+	}
+}
+
 function renderEntries(remoteName, entries) {
 	if (!entries || entries.length === 0) {
 		const empty = document.createElement('div');
@@ -487,6 +524,7 @@ function renderEntries(remoteName, entries) {
 
 	const list = document.createElement('ul');
 	list.className = 'remote-tree-list';
+	const provider = remotes.find(remote => remote.name === remoteName)?.type;
 
 	for (const entry of entries) {
 		const li = document.createElement('li');
@@ -504,7 +542,9 @@ function renderEntries(remoteName, entries) {
 			const name = document.createElement('span');
 			name.className = 'remote-tree-name';
 			name.textContent = entry.Name;
-			summary.append(caret, icon, name, createTreeSyncButton(remoteName, entry));
+			summary.append(caret, icon, name);
+			appendFolderLinks(summary, provider, entry);
+			summary.appendChild(createTreeSyncButton(remoteName, entry));
 			details.appendChild(summary);
 
 			let loaded = false;
@@ -522,7 +562,11 @@ function renderEntries(remoteName, entries) {
 				beginBusy();
 				try {
 					const children = await window.rcloneListPath(remoteName, entry.Path);
-					const items = Array.isArray(children) ? children : [];
+					// lsjson returns paths relative to the folder being listed.
+					const items = Array.isArray(children) ? children.map(child => ({
+						...child,
+						Path: `${entry.Path}/${child.Path}`
+					})) : [];
 					treeCache.set(cacheKey, items);
 					loaded = true;
 					details.appendChild(renderEntries(remoteName, items));
@@ -620,7 +664,7 @@ function renderActivePanel() {
 	renderStatus(remoteStatuses.get(activeRemoteName) || { text: 'Ready' });
 	if (!remote) {
 		folderActionButton.classList.remove('is-connected');
-		setFolderButtonContent('📁', 'Select Local Folder');
+		setFolderButtonContent('📁', 'Select local folder');
 		folderActionButton.title = 'Connect a remote first';
 		emptyStateMessage.textContent = 'Connect a remote with ➕ to choose which folders to sync.';
 		emptyStateBox.hidden = false;
@@ -636,7 +680,7 @@ function renderActivePanel() {
 	syncModeSelect.value = remote.syncMode || 'bisync';
 	if (!remote.localFolder) {
 		folderActionButton.classList.remove('is-connected');
-		setFolderButtonContent('📁', 'Select Local Folder');
+		setFolderButtonContent('📁', 'Select local folder');
 		folderActionButton.title = 'Select local folder';
 		updateBusyUI();
 		loadRootTree(remote.name);
@@ -740,7 +784,7 @@ syncNowButton.addEventListener('click', async () => {
 	}
 	const remote = getActiveRemote();
 	if (!remote.syncAll && getSelectedItems(remote).length === 0) {
-		trigger_error('Select at least one folder or file to sync, or enable Sync All.');
+		trigger_error('Select a file or folder, or turn on Sync all.');
 		return;
 	}
 	syncingRemotes.add(remote.name);
