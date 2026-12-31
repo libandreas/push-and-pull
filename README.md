@@ -18,17 +18,13 @@ Push & Pull uses rclone for the actual file transfers. You only need to describe
 
 ## 1. Set up rclone
 
-### VS Code
+### Automatic download for transfers
 
-Push & Pull downloads rclone automatically on the first transfer, comparison or sync that needs it. An internet connection is required for this first download. The executable is stored in VS Code's private extension storage and reused on later runs. You do not need to install rclone manually to transfer files.
+Both the VS Code extension and the JetBrains plugin download rclone automatically on the first transfer, comparison or sync that needs it. An internet connection is required for that first download. The executable is stored in private storage (VS Code's extension storage or JetBrains' system directory) and reused on later runs. You do not need to install rclone manually or add it to your `PATH` to transfer files.
 
 This private copy is not added to your terminal's `PATH`. To use the `rclone config` wizard below, install the rclone command-line tool separately using the instructions below. Alternatively, create `rclone.conf` manually using the FTP example in section 2.
 
-### JetBrains
-
-The JetBrains plugin uses rclone from your system's `PATH`. Install it using your preferred method and manage its updates yourself.
-
-### Command-line installation
+### Command-line installation for `rclone config`
 
 The [official installation guide](https://rclone.org/install/) documents these options:
 
@@ -62,13 +58,13 @@ You can also install a binary or package for your system from the [official down
 
 After installing the command-line tool, restart your editor and open a new integrated terminal so it receives the updated `PATH`. Run `rclone version` there before using the configuration wizard. If you work in a remote environment, run the wizard in the environment containing your project.
 
-For VS Code transfers, the extension uses its own downloaded copy of rclone. Installing the command-line tool does not replace that private copy.
+Installing the command-line tool does not replace the private copy used for transfers.
 
 ## 2. Configure your project
 
 ### Official Method: `rclone config`
 
-After installing rclone, open the integrated terminal in VS Code or your JetBrains IDE. **Make sure the terminal's current directory is your project root.** A terminal may start in the project folder, but an existing terminal, a custom setting or a workspace with multiple folders may use another directory. Use `pwd` (PowerShell, macOS or Linux) or `cd` without arguments (Windows Command Prompt) to display the current directory, and change to your project root if needed.
+After installing the command-line tool, open the integrated terminal in VS Code or your JetBrains IDE. **Make sure the terminal's current directory is your project root.** A terminal may start in the project folder, but an existing terminal, a custom setting or a workspace with multiple folders may use another directory. Use `pwd` (PowerShell, macOS or Linux) or `cd` without arguments (Windows Command Prompt) to display the current directory, and change to your project root if needed.
 
 Run:
 
