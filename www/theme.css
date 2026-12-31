@@ -421,6 +421,18 @@ img {
 	background: #f5f8fc;
 }
 
+.remote-tree-folder.is-local-only > summary,
+.remote-tree-folder.is-local-only > summary .remote-tree-caret,
+.remote-tree-file.is-local-only,
+.remote-tree-file.is-local-only .remote-tree-size {
+	color: #8a95a5;
+}
+
+.remote-tree-folder.is-local-only > summary > [aria-hidden="true"],
+.remote-tree-file.is-local-only > [aria-hidden="true"] {
+	opacity: 0.55;
+}
+
 .remote-tree-name {
 	flex: 1 1 auto;
 	min-width: 0;

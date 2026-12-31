@@ -186,9 +186,21 @@ window.onRcloneSyncState = (state) => {
 		applyStatus({ text: 'Syncing…', active: true, indeterminate: true }, state.remoteName);
 	} else {
 		syncingRemotes.delete(state.remoteName);
+		clearTreeCache(state.remoteName);
+		if (activeRemoteName === state.remoteName) {
+			loadRootTree(state.remoteName);
+		}
 	}
 	updateBusyUI();
 };
+
+function clearTreeCache(remoteName) {
+	for (const key of [...treeCache.keys()]) {
+		if (key.startsWith(`${remoteName}:`)) {
+			treeCache.delete(key);
+		}
+	}
+}
 
 function getActiveRemote() {
 	return remotes.find((item) => item.name === activeRemoteName) || null;
@@ -242,11 +254,7 @@ async function disconnectRemoteWithConfirm(remote) {
 		await window.rcloneDisconnect(remote.name);
 		remoteStatuses.delete(remote.name);
 		syncingRemotes.delete(remote.name);
-		for (const key of [...treeCache.keys()]) {
-			if (key.startsWith(`${remote.name}:`)) {
-				treeCache.delete(key);
-			}
-		}
+		clearTreeCache(remote.name);
 		remotes = remotes.filter((item) => item.name !== remote.name);
 		selectRemoteTab(activeRemoteName);
 	} catch (error) {
@@ -427,9 +435,15 @@ function confirmLocalRemoval(remote, entry) {
 	const localPath = `${localFolder.endsWith(separator) ? localFolder : localFolder + separator}${entry.Path.split('/').join(separator)}`;
 	title.textContent = item.isDir ? 'Stop syncing this folder?' : 'Stop syncing this file?';
 	document.getElementById('remove-copy-path').textContent = `${remoteDisplayName(remote)}\n${localPath}`;
-	message.textContent = item.isDir
-		? 'This permanently deletes the local folder and everything in it. Unsynced files will be lost. Files already in the cloud won’t be deleted.'
-		: 'This permanently deletes the local file. Unsynced changes will be lost. Any copy already in the cloud won’t be deleted.';
+	if (entry.LocalOnly) {
+		message.textContent = item.isDir
+			? 'This folder exists only on your computer and is not in the cloud yet. Deleting it will permanently remove the folder and everything in it.'
+			: 'This file exists only on your computer and is not in the cloud yet. Deleting it will permanently remove it.';
+	} else {
+		message.textContent = item.isDir
+			? 'This permanently deletes the local folder and everything in it. Unsynced files will be lost. Files already in the cloud won’t be deleted.'
+			: 'This permanently deletes the local file. Unsynced changes will be lost. Any copy already in the cloud won’t be deleted.';
+	}
 	removeCancel.textContent = '❌ Cancel';
 	removeConfirm.textContent = '🗑️ Delete and continue';
 	removeConfirm.onclick = async () => {
@@ -446,6 +460,12 @@ function confirmLocalRemoval(remote, entry) {
 			updateTreeSelectionUI();
 			applyStatus({ text: 'Ready' }, remote.name);
 			removeDialog.close();
+			if (entry.LocalOnly) {
+				clearTreeCache(remote.name);
+				if (activeRemoteName === remote.name) {
+					loadRootTree(remote.name);
+				}
+			}
 		} catch (error) {
 			const detail = String(error?.message || error);
 			title.textContent = 'Could not remove local copy';
@@ -654,6 +674,205 @@ function appendFolderLinks(summary, remote, entry) {
 	}
 }
 
+function compareTreeEntries(a, b) {
+	if (Boolean(a.IsDir) !== Boolean(b.IsDir)) {
+		return a.IsDir ? -1 : 1;
+	}
+	const left = String(a.Name || '').toLowerCase();
+	const right = String(b.Name || '').toLowerCase();
+	return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function mergeLocalEntries(remoteEntries, localEntries, parentPath = '') {
+	const existing = new Set(remoteEntries.map((item) => item.Path));
+	const addedEntries = [];
+	for (const child of localEntries) {
+		const fullPath = parentPath ? `${parentPath}/${child.Path}` : child.Path;
+		if (existing.has(fullPath)) continue;
+		existing.add(fullPath);
+		addedEntries.push({
+			...child,
+			Path: fullPath,
+			LocalOnly: true,
+		});
+	}
+	if (addedEntries.length === 0) {
+		return { items: remoteEntries, addedEntries };
+	}
+	const items = [...remoteEntries, ...addedEntries].sort(compareTreeEntries);
+	return { items, addedEntries };
+}
+
+function insertEntriesIntoContainer(container, remoteName, remote, addedEntries, allItems) {
+	if (!container || addedEntries.length === 0) {
+		return;
+	}
+	const list = container.querySelector(':scope > .remote-tree-list');
+	if (!list) {
+		const empty = container.querySelector(':scope > .remote-tree-empty');
+		const rendered = renderEntries(remoteName, allItems);
+		if (empty) {
+			empty.replaceWith(rendered);
+		} else {
+			container.appendChild(rendered);
+		}
+		updateTreeSelectionUI();
+		return;
+	}
+	for (const entry of addedEntries) {
+		const alreadyPresent = [...list.children].some((sibling) => sibling.dataset.entryPath === entry.Path);
+		if (alreadyPresent) continue;
+		const li = createEntryElement(remoteName, remote, entry);
+		let inserted = false;
+		for (const sibling of list.children) {
+			const siblingEntry = {
+				Name: sibling.dataset.entryName || '',
+				IsDir: sibling.dataset.isDir === '1',
+			};
+			if (compareTreeEntries(entry, siblingEntry) < 0) {
+				list.insertBefore(li, sibling);
+				inserted = true;
+				break;
+			}
+		}
+		if (!inserted) {
+			list.appendChild(li);
+		}
+	}
+	updateTreeSelectionUI();
+}
+
+async function mergeLocalIntoTree(remote, parentPath, remoteItems, container) {
+	if (!remote?.localFolder || typeof window.rcloneListLocalPath !== 'function') {
+		return;
+	}
+	try {
+		const localEntries = await window.rcloneListLocalPath(remote.name, parentPath);
+		if (!remotes.includes(remote) || !Array.isArray(localEntries) || localEntries.length === 0) {
+			return;
+		}
+		const { items, addedEntries } = mergeLocalEntries(remoteItems, localEntries, parentPath);
+		if (addedEntries.length === 0) {
+			return;
+		}
+		treeCache.set(`${remote.name}:${parentPath}`, items);
+		if (activeRemoteName === remote.name && container.isConnected) {
+			insertEntriesIntoContainer(container, remote.name, remote, addedEntries, items);
+		}
+	} catch (error) {
+		const msg = String(error?.message || error);
+		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+			console.warn(`Could not list local folder "${parentPath}" for ${remote.name}: ${msg}`);
+		}
+	}
+}
+
+function createEntryElement(remoteName, remote, entry) {
+	const li = document.createElement('li');
+	li.dataset.entryPath = entry.Path || '';
+	li.dataset.entryName = entry.Name || '';
+	li.dataset.isDir = entry.IsDir ? '1' : '0';
+	if (entry.IsDir) {
+		const details = document.createElement('details');
+		details.className = entry.LocalOnly ? 'remote-tree-folder is-local-only' : 'remote-tree-folder';
+
+		const summary = document.createElement('summary');
+		const caret = document.createElement('span');
+		caret.className = 'remote-tree-caret';
+		caret.textContent = '▸';
+		const icon = document.createElement('span');
+		icon.setAttribute('aria-hidden', 'true');
+		icon.textContent = '📁';
+		const name = document.createElement('span');
+		name.className = 'remote-tree-name';
+		name.textContent = entry.Name;
+		if (entry.LocalOnly) {
+			name.title = `${entry.Path} (Local only)`;
+		}
+		summary.append(caret, icon, name);
+		if (!entry.LocalOnly) {
+			appendFolderLinks(summary, remote, entry);
+		}
+		summary.appendChild(createTreeSyncButton(remoteName, entry));
+		details.appendChild(summary);
+
+		let loaded = false;
+		details.addEventListener('toggle', async () => {
+			if (!details.open || loaded || isBusy()) {
+				return;
+			}
+			const cacheKey = `${remoteName}:${entry.Path}`;
+			if (treeCache.has(cacheKey)) {
+				loaded = true;
+				details.appendChild(renderEntries(remoteName, treeCache.get(cacheKey)));
+				updateTreeSelectionUI();
+				return;
+			}
+			beginBusy();
+			let items = [];
+			try {
+				if (entry.LocalOnly) {
+					const localChildren = await window.rcloneListLocalPath(remoteName, entry.Path);
+					items = Array.isArray(localChildren)
+						? localChildren.map((child) => ({
+							...child,
+							Path: `${entry.Path}/${child.Path}`,
+							LocalOnly: true,
+						}))
+						: [];
+				} else {
+					const children = await window.rcloneListPath(remoteName, entry.Path);
+					// lsjson returns paths relative to the folder being listed.
+					items = Array.isArray(children) ? children.map((child) => ({
+						...child,
+						Path: `${entry.Path}/${child.Path}`,
+					})) : [];
+				}
+				treeCache.set(cacheKey, items);
+				loaded = true;
+				details.appendChild(renderEntries(remoteName, items));
+				updateTreeSelectionUI();
+			} catch (error) {
+				details.open = false;
+				const msg = String(error?.message || error);
+				if (!disconnectingRemoteName && !msg.includes('context canceled')) {
+					applyStatus({ text: msg, error: true }, remoteName);
+				}
+				return;
+			} finally {
+				endBusy();
+			}
+			if (!entry.LocalOnly) {
+				mergeLocalIntoTree(remote, entry.Path, items, details);
+			}
+		});
+
+		li.appendChild(details);
+	} else {
+		const row = document.createElement('div');
+		row.className = entry.LocalOnly ? 'remote-tree-file is-local-only' : 'remote-tree-file';
+		const icon = document.createElement('span');
+		icon.setAttribute('aria-hidden', 'true');
+		icon.textContent = '📄';
+		const name = document.createElement('span');
+		name.className = 'remote-tree-name';
+		name.textContent = entry.Name;
+		name.title = entry.LocalOnly ? `${entry.Path} (Local only)` : entry.Path;
+		row.append(icon, name);
+
+		const sizeText = formatSize(entry.Size);
+		if (sizeText) {
+			const size = document.createElement('span');
+			size.className = 'remote-tree-size';
+			size.textContent = sizeText;
+			row.appendChild(size);
+		}
+		row.appendChild(createTreeSyncButton(remoteName, entry));
+		li.appendChild(row);
+	}
+	return li;
+}
+
 function renderEntries(remoteName, entries) {
 	if (!entries || entries.length === 0) {
 		const empty = document.createElement('div');
@@ -675,85 +894,7 @@ function renderEntries(remoteName, entries) {
 	}
 
 	for (const entry of entries) {
-		const li = document.createElement('li');
-		if (entry.IsDir) {
-			const details = document.createElement('details');
-			details.className = 'remote-tree-folder';
-
-			const summary = document.createElement('summary');
-			const caret = document.createElement('span');
-			caret.className = 'remote-tree-caret';
-			caret.textContent = '▸';
-			const icon = document.createElement('span');
-			icon.setAttribute('aria-hidden', 'true');
-			icon.textContent = '📁';
-			const name = document.createElement('span');
-			name.className = 'remote-tree-name';
-			name.textContent = entry.Name;
-			summary.append(caret, icon, name);
-			appendFolderLinks(summary, remote, entry);
-			summary.appendChild(createTreeSyncButton(remoteName, entry));
-			details.appendChild(summary);
-
-			let loaded = false;
-			details.addEventListener('toggle', async () => {
-				if (!details.open || loaded || isBusy()) {
-					return;
-				}
-				const cacheKey = `${remoteName}:${entry.Path}`;
-				if (treeCache.has(cacheKey)) {
-					loaded = true;
-					details.appendChild(renderEntries(remoteName, treeCache.get(cacheKey)));
-					updateTreeSelectionUI();
-					return;
-				}
-				beginBusy();
-				try {
-					const children = await window.rcloneListPath(remoteName, entry.Path);
-					// lsjson returns paths relative to the folder being listed.
-					const items = Array.isArray(children) ? children.map(child => ({
-						...child,
-						Path: `${entry.Path}/${child.Path}`
-					})) : [];
-					treeCache.set(cacheKey, items);
-					loaded = true;
-					details.appendChild(renderEntries(remoteName, items));
-					updateTreeSelectionUI();
-				} catch (error) {
-					details.open = false;
-					const msg = String(error?.message || error);
-					if (!disconnectingRemoteName && !msg.includes('context canceled')) {
-						applyStatus({ text: msg, error: true }, remoteName);
-					}
-				} finally {
-					endBusy();
-				}
-			});
-
-			li.appendChild(details);
-		} else {
-			const row = document.createElement('div');
-			row.className = 'remote-tree-file';
-			const icon = document.createElement('span');
-			icon.setAttribute('aria-hidden', 'true');
-			icon.textContent = '📄';
-			const name = document.createElement('span');
-			name.className = 'remote-tree-name';
-			name.textContent = entry.Name;
-			name.title = entry.Path;
-			row.append(icon, name);
-
-			const sizeText = formatSize(entry.Size);
-			if (sizeText) {
-				const size = document.createElement('span');
-				size.className = 'remote-tree-size';
-				size.textContent = sizeText;
-				row.appendChild(size);
-			}
-			row.appendChild(createTreeSyncButton(remoteName, entry));
-			li.appendChild(row);
-		}
-		list.appendChild(li);
+		list.appendChild(createEntryElement(remoteName, remote, entry));
 	}
 
 	return list;
@@ -785,6 +926,7 @@ async function loadRootTree(remoteName) {
 			remoteTree.hidden = false;
 			updateTreeSelectionUI();
 		}
+		mergeLocalIntoTree(remote, '', items, remoteTree);
 	} catch (error) {
 		const msg = String(error?.message || error);
 		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
@@ -890,6 +1032,7 @@ folderActionButton.addEventListener('click', async () => {
 		const updated = await window.rcloneSelectFolder(remote.name);
 		if (updated && updated.localFolder) {
 			remote.localFolder = updated.localFolder;
+			clearTreeCache(remote.name);
 			renderActivePanel();
 		}
 	} catch (error) {

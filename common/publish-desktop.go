@@ -158,7 +158,7 @@ func publishSnap(login, check bool) error {
 	if err != nil {
 		return err
 	}
-	var config struct{ Name string }
+	var config struct{ Name, Title string }
 	if err := yaml.Unmarshal(data, &config); err != nil {
 		return err
 	}
@@ -171,7 +171,11 @@ func publishSnap(login, check bool) error {
 	if err != nil {
 		return err
 	}
-	pattern := regexp.MustCompile("^" + regexp.QuoteMeta(name) + "_([0-9]{1,2})[.]([0-9]{1,2})[.]([0-9]{1,5})_amd64[.]snap$")
+	pkgName := strings.ToLower(strings.Join(strings.Fields(config.Title), "-"))
+	if pkgName == "" {
+		pkgName = name
+	}
+	pattern := regexp.MustCompile("^" + regexp.QuoteMeta(pkgName) + "_([0-9]{1,2})[.]([0-9]{1,2})[.]([0-9]{1,5})_amd64[.]snap$")
 	var path string
 	latest := -1
 	for _, file := range files {
@@ -189,7 +193,7 @@ func publishSnap(login, check bool) error {
 	}
 	if path == "" {
 		if !login {
-			return fmt.Errorf("no matching amd64 Snap for %s in dist", name)
+			return fmt.Errorf("no matching amd64 Snap for %s in dist", pkgName)
 		}
 	} else {
 		fmt.Println("Selected package |", path)
