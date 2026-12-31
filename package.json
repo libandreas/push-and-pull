@@ -20,7 +20,7 @@
 		"rclone",
 		"s3"
 	],
-	"version": "26.12.0",
+	"version": "26.12.1",
 	"publisher": "pa-andreas",
 	"license": "GPL-3.0-or-later",
 	"bugs": {

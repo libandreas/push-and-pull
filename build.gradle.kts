@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "com.deploymenthost"
-version = "26.12.1"
+version = "26.12.2"
 
 val userProfile = System.getenv("USERPROFILE") ?: System.getProperty("user.home")
 val localProjectBuildRoot = file("$userProfile/ceres-assistant-build - Push & Pull")
