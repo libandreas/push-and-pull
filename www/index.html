@@ -138,6 +138,15 @@
 			</button>
 		</footer>
 	</main>
+
+	<dialog id="disconnect-dialog" class="sync-dialog" aria-labelledby="disconnect-dialog-title">
+		<h2 id="disconnect-dialog-title">Disconnect remote</h2>
+		<p id="disconnect-dialog-message"></p>
+		<form method="dialog" class="sync-dialog-actions">
+			<button type="submit" value="cancel" class="pdf-action-button">❌ Cancel</button>
+			<button type="submit" value="confirm" class="pdf-action-button sync-dialog-danger">🔌 Disconnect</button>
+		</form>
+	</dialog>
 </body>
 
 </html>

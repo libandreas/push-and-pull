@@ -560,6 +560,50 @@ img {
 	}
 }
 
+.sync-dialog {
+	max-width: min(420px, 90vw);
+	padding: 20px;
+	border: 1px solid #5e5e5e40;
+	border-radius: 14px;
+	background: #ffffff;
+	color: #111111;
+	font: inherit;
+}
+
+.sync-dialog::backdrop {
+	background: #0006;
+}
+
+.sync-dialog h2 {
+	margin: 0 0 8px;
+	font-size: 15px;
+}
+
+.sync-dialog p {
+	margin: 0 0 16px;
+	color: #354356;
+	line-height: 1.45;
+}
+
+.sync-dialog-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin: 0;
+}
+
+.sync-dialog-danger {
+	background: #ffe2dc;
+	border-color: #d98c80;
+	color: #8c1d18;
+	font-weight: 600;
+}
+
+.sync-dialog-danger:hover {
+	background: #ffd0c7;
+	border-color: #8c1d18;
+}
+
 @container (max-width: 415px) {
 	.pdf-source-actions .pdf-action-label {
 		display: none;

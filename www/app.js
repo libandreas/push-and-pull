@@ -14,6 +14,9 @@ const remoteTree = document.getElementById('remote-tree');
 const syncIntervalSelect = document.getElementById('sync-interval-select');
 const syncModeSelect = document.getElementById('sync-mode-select');
 const syncNowButton = document.getElementById('sync-now-button');
+const disconnectDialog = document.getElementById('disconnect-dialog');
+const disconnectDialogTitle = document.getElementById('disconnect-dialog-title');
+const disconnectDialogMessage = document.getElementById('disconnect-dialog-message');
 
 let remotes = [];
 let activeRemoteName = '';
@@ -186,13 +189,25 @@ function formatSize(bytes) {
 	return `${size >= 10 ? Math.round(size) : size.toFixed(1)} ${units[index]}`;
 }
 
+function confirmDisconnectDialog(remote) {
+	disconnectDialogTitle.textContent = `Disconnect ${remote.label}?`;
+	disconnectDialogMessage.textContent =
+		'All saved sync settings and folder selections for this remote will be deleted. Your local files will stay untouched.';
+	return new Promise((resolve) => {
+		const onClose = () => {
+			disconnectDialog.removeEventListener('close', onClose);
+			resolve(disconnectDialog.returnValue === 'confirm');
+		};
+		disconnectDialog.addEventListener('close', onClose);
+		disconnectDialog.showModal();
+	});
+}
+
 async function disconnectRemoteWithConfirm(remote) {
 	if (!remote || disconnectingRemoteName) {
 		return;
 	}
-	const confirmed = window.confirm(
-		`Disconnect ${remote.label}?\n\nAll saved sync settings and folder selections for this remote will be deleted. Your local files will stay untouched.`
-	);
+	const confirmed = await confirmDisconnectDialog(remote);
 	if (!confirmed) {
 		return;
 	}
