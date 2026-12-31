@@ -21,7 +21,8 @@ const disconnectDialogMessage = document.getElementById('disconnect-dialog-messa
 let remotes = [];
 let activeRemoteName = '';
 let busyCount = 0;
-let syncingRemoteName = '';
+const syncingRemotes = new Set();
+const remoteStatuses = new Map();
 let disconnectingRemoteName = '';
 const treeCache = new Map();
 
@@ -96,14 +97,14 @@ function createRemoteIcon(remoteType) {
 }
 
 function isBusy() {
-	return busyCount > 0 || Boolean(syncingRemoteName);
+	return busyCount > 0 || syncingRemotes.has(activeRemoteName);
 }
 
 function updateBusyUI() {
 	const disabled = isBusy();
 	const activeRemote = getActiveRemote();
 	const canSync = Boolean(activeRemote && activeRemote.localFolder);
-	addRemoteSelect.disabled = disabled;
+	addRemoteSelect.disabled = busyCount > 0;
 	folderActionButton.disabled = disabled;
 	folderActionButton.setAttribute('aria-disabled', activeRemote && !activeRemote.localFolder ? 'false' : (activeRemote ? 'false' : 'true'));
 	syncIntervalSelect.disabled = disabled;
@@ -148,10 +149,16 @@ function endBusy() {
 	updateBusyUI();
 }
 
-function applyStatus(status) {
+function applyStatus(status, remoteName = activeRemoteName) {
 	if (!status) {
 		return;
 	}
+	if (remoteName) remoteStatuses.set(remoteName, status);
+	if (remoteName !== activeRemoteName) return;
+	renderStatus(status);
+}
+
+function renderStatus(status) {
 	progressBox.classList.toggle('indeterminate', Boolean(status.indeterminate));
 	progressBox.classList.toggle('is-error', Boolean(status.error));
 	if (status.indeterminate) {
@@ -165,9 +172,20 @@ function applyStatus(status) {
 	progressLabel.title = status.text || '';
 }
 
-window.onRcloneStatus = applyStatus;
+window.onRcloneStatus = (status) => {
+	if (status.remoteName) {
+		applyStatus(status, status.remoteName);
+	} else if (!syncingRemotes.has(activeRemoteName)) {
+		renderStatus(status);
+	}
+};
 window.onRcloneSyncState = (state) => {
-	syncingRemoteName = state && state.syncing ? (state.remoteName || '') : '';
+	if (state.syncing) {
+		syncingRemotes.add(state.remoteName);
+		applyStatus({ text: 'Syncing…', active: true, indeterminate: true }, state.remoteName);
+	} else {
+		syncingRemotes.delete(state.remoteName);
+	}
 	updateBusyUI();
 };
 
@@ -190,8 +208,9 @@ function formatSize(bytes) {
 }
 
 function remoteDisplayName(remote) {
-	const number = remote.name.match(/_(\d+)$/)?.[1] || '1';
-	return `${remote.label} (${remote.email?.trim() || number})`;
+	const number = remote.name.match(/_(\d+)$/)?.[1];
+	const account = remote.email?.trim() || (Number(number) > 1 ? number : '');
+	return account ? `${remote.label} (${account})` : remote.label;
 }
 
 function confirmDisconnectDialog(remote) {
@@ -220,18 +239,20 @@ async function disconnectRemoteWithConfirm(remote) {
 	beginBusy();
 	try {
 		await window.rcloneDisconnect(remote.name);
+		remoteStatuses.delete(remote.name);
+		syncingRemotes.delete(remote.name);
 		for (const key of [...treeCache.keys()]) {
 			if (key.startsWith(`${remote.name}:`)) {
 				treeCache.delete(key);
 			}
 		}
 		remotes = remotes.filter((item) => item.name !== remote.name);
-		activeRemoteName = remotes.length > 0 ? remotes[0].name : '';
+		if (activeRemoteName === remote.name) activeRemoteName = remotes[0]?.name || '';
 		renderTabs();
 		renderActivePanel();
 	} catch (error) {
 		const msg = String(error?.message || error);
-		applyStatus({ text: msg, error: true });
+		applyStatus({ text: msg, error: true }, remote.name);
 		trigger_error(msg);
 	} finally {
 		disconnectingRemoteName = '';
@@ -275,7 +296,7 @@ function renderTabs() {
 		tab.appendChild(closeBtn);
 
 		const activateTab = () => {
-			if (isBusy() || activeRemoteName === remote.name) {
+			if (busyCount > 0 || activeRemoteName === remote.name) {
 				return;
 			}
 			activeRemoteName = remote.name;
@@ -426,11 +447,33 @@ function createTreeHeader(remote) {
 	text.textContent = 'Sync All';
 	label.append(checkbox, text);
 
+	const startupLabel = document.createElement('label');
+	startupLabel.className = 'remote-tree-all';
+	startupLabel.title = 'Sync this account when the app starts or reopens from the tray.';
+	const startup = document.createElement('input');
+	startup.type = 'checkbox';
+	startup.defaultChecked = true;
+	startup.checked = remote.syncOnStartup ?? true;
+	startup.addEventListener('change', async () => {
+		const enabled = startup.checked;
+		startup.disabled = true;
+		try {
+			await window.rcloneSetSyncOnStartup(remote.name, enabled);
+			remote.syncOnStartup = enabled;
+		} catch (error) {
+			startup.checked = remote.syncOnStartup ?? true;
+			applyStatus({ text: String(error?.message || error), error: true }, remote.name);
+		} finally {
+			startup.disabled = false;
+		}
+	});
+	startupLabel.append(startup, 'Sync on startup');
+
 	const count = document.createElement('span');
 	count.className = 'remote-tree-count';
 	count.id = 'remote-tree-count';
 
-	header.append(label, count);
+	header.append(label, startupLabel, count);
 	return header;
 }
 
@@ -488,7 +531,7 @@ function renderEntries(remoteName, entries) {
 					details.open = false;
 					const msg = String(error?.message || error);
 					if (!disconnectingRemoteName && !msg.includes('context canceled')) {
-						applyStatus({ text: msg, error: true });
+						applyStatus({ text: msg, error: true }, remoteName);
 					}
 				} finally {
 					endBusy();
@@ -538,9 +581,9 @@ async function loadRootTree(remoteName) {
 	remoteTree.hidden = true;
 	emptyStateMessage.textContent = '⏳ Loading your files...';
 	emptyStateBox.hidden = false;
-	beginBusy();
 	try {
 		const entries = await window.rcloneListPath(remoteName, '');
+		if (!remotes.includes(remote)) return;
 		const items = Array.isArray(entries) ? entries : [];
 		treeCache.set(cacheKey, items);
 		if (activeRemoteName === remoteName) {
@@ -553,14 +596,12 @@ async function loadRootTree(remoteName) {
 	} catch (error) {
 		const msg = String(error?.message || error);
 		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
-			applyStatus({ text: msg, error: true });
+			if (!syncingRemotes.has(remoteName)) applyStatus({ text: msg, error: true }, remoteName);
 			if (activeRemoteName === remoteName) {
 				emptyStateMessage.textContent = msg;
 				emptyStateBox.hidden = false;
 			}
 		}
-	} finally {
-		endBusy();
 	}
 }
 
@@ -576,6 +617,7 @@ function setFolderButtonContent(iconText, labelText) {
 
 function renderActivePanel() {
 	const remote = getActiveRemote();
+	renderStatus(remoteStatuses.get(activeRemoteName) || { text: 'Ready' });
 	if (!remote) {
 		folderActionButton.classList.remove('is-connected');
 		setFolderButtonContent('📁', 'Select Local Folder');
@@ -613,7 +655,7 @@ addRemoteSelect.addEventListener('change', async () => {
 	const selectedOption = addRemoteSelect.options[addRemoteSelect.selectedIndex];
 	const providerLabel = selectedOption ? selectedOption.textContent.trim() : providerType;
 	addRemoteSelect.value = '';
-	if (!providerType || isBusy()) {
+	if (!providerType || busyCount > 0) {
 		return;
 	}
 
@@ -701,17 +743,19 @@ syncNowButton.addEventListener('click', async () => {
 		trigger_error('Select at least one folder or file to sync, or enable Sync All.');
 		return;
 	}
-	beginBusy();
+	syncingRemotes.add(remote.name);
+	updateBusyUI();
 	try {
 		await window.rcloneSyncNow(remote.name);
 	} catch (error) {
 		const msg = String(error?.message || error);
-		if (!disconnectingRemoteName && !msg.includes('context canceled')) {
-			applyStatus({ text: msg, error: true });
-			trigger_error(msg);
+		if (disconnectingRemoteName !== remote.name && !msg.includes('context canceled')) {
+			applyStatus({ text: msg, error: true }, remote.name);
+			if (activeRemoteName === remote.name) trigger_error(msg);
 		}
 	} finally {
-		endBusy();
+		syncingRemotes.delete(remote.name);
+		updateBusyUI();
 	}
 });
 
@@ -769,6 +813,7 @@ async function initialize() {
 		activeRemoteName = remotes.length > 0 ? remotes[0].name : '';
 		renderTabs();
 		renderActivePanel();
+		await window.rcloneSyncOnOpen();
 	} catch (error) {
 		applyStatus({ text: String(error?.message || error), error: true });
 	}
