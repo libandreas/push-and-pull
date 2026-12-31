@@ -8,7 +8,19 @@ rclone.conf
 .well-known/
 common/ftp.php
 
-# Generated extension packages
+# Desktop host and native packaging (kept local)
+/desktop/
+/third_party/
+/snap/
+/go.mod
+/go.sum
+/assets.go
+/.build-version.json
+/.snap-status-*.json
+
+# Generated extension and desktop packages
 /output.zip
 /output.vsix
 /output-jetbrains.zip
+/dist/
+/.tmp/
