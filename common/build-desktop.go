@@ -636,6 +636,15 @@ func buildSnap(work, version string) error {
 	if err != nil {
 		return err
 	}
+	displayName := regexp.MustCompile(`(?m)^Name=([^\r\n]+)`).FindSubmatch(desktop)
+	if displayName == nil {
+		return fmt.Errorf("missing Name in %s.in", app.Desktop)
+	}
+	pkgName := regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(string(displayName[1])), "-")
+	pkgName = strings.Trim(pkgName, "-")
+	if pkgName == "" {
+		return fmt.Errorf("invalid package filename from Name in %s.in", app.Desktop)
+	}
 	binary := filepath.Join("dist", "linux-amd64", name)
 	if err := compileDesktop("linux", "amd64", version, binary); err != nil {
 		return err
@@ -755,10 +764,6 @@ func buildSnap(work, version string) error {
 		return err
 	}
 	defer out.Close()
-	pkgName := strings.ToLower(strings.Join(strings.Fields(source.Title), "-"))
-	if pkgName == "" {
-		pkgName = name
-	}
 	return publishPackage(out, pkgName, version, "amd64.snap")
 }
 

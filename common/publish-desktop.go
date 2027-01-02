@@ -158,7 +158,10 @@ func publishSnap(login, check bool) error {
 	if err != nil {
 		return err
 	}
-	var config struct{ Name, Title string }
+	var config struct {
+		Name, Title string
+		Apps        map[string]struct{ Desktop string }
+	}
 	if err := yaml.Unmarshal(data, &config); err != nil {
 		return err
 	}
@@ -167,27 +170,39 @@ func publishSnap(login, check bool) error {
 		return fmt.Errorf("invalid snap name %q", name)
 	}
 	fmt.Println("Publish Desktop | Snap Store |", name)
+	app := config.Apps[name]
+	desktop, err := os.ReadFile(app.Desktop + ".in")
+	if err != nil {
+		return err
+	}
+	displayName := regexp.MustCompile(`(?m)^Name=([^\r\n]+)`).FindSubmatch(desktop)
+	if displayName == nil {
+		return fmt.Errorf("missing Name in %s.in", app.Desktop)
+	}
+	separators := regexp.MustCompile(`[^a-z0-9]+`)
+	pkgName := strings.Trim(separators.ReplaceAllString(strings.ToLower(string(displayName[1])), "-"), "-")
+	if pkgName == "" {
+		return fmt.Errorf("invalid package filename from Name in %s.in", app.Desktop)
+	}
 	files, err := os.ReadDir("dist")
 	if err != nil {
 		return err
 	}
-	pkgName := strings.ToLower(strings.Join(strings.Fields(config.Title), "-"))
-	if pkgName == "" {
-		pkgName = name
-	}
-	pattern := regexp.MustCompile("^" + regexp.QuoteMeta(pkgName) + "_([0-9]{1,2})[.]([0-9]{1,2})[.]([0-9]{1,5})_amd64[.]snap$")
+	// Older builds used the store title or the registered snap name.
+	legacyName := strings.Trim(separators.ReplaceAllString(strings.ToLower(config.Title), "-"), "-")
+	pattern := regexp.MustCompile(`^([a-z0-9-]+)_([0-9]{1,2})[.]([0-9]{1,2})[.]([0-9]{1,5})_amd64[.]snap$`)
 	var path string
 	latest := -1
 	for _, file := range files {
 		m := pattern.FindStringSubmatch(file.Name())
-		if m == nil || !file.Type().IsRegular() {
+		if m == nil || (m[1] != pkgName && m[1] != name && m[1] != legacyName) || !file.Type().IsRegular() {
 			continue
 		}
-		year, _ := strconv.Atoi(m[1])
-		month, _ := strconv.Atoi(m[2])
-		counter, _ := strconv.Atoi(m[3])
+		year, _ := strconv.Atoi(m[2])
+		month, _ := strconv.Atoi(m[3])
+		counter, _ := strconv.Atoi(m[4])
 		version := (year*100+month)*100000 + counter
-		if version > latest {
+		if version > latest || (version == latest && m[1] == pkgName) {
 			latest, path = version, filepath.Join("dist", file.Name())
 		}
 	}
@@ -383,7 +398,8 @@ func publishWindows(check bool) error {
 			Name string `xml:"Name,attr"`
 		}
 		App struct {
-			ID string `xml:"Id,attr"`
+			ID         string `xml:"Id,attr"`
+			Executable string `xml:"Executable,attr"`
 		} `xml:"Applications>Application"`
 	}
 	if err := xml.Unmarshal(data, &manifest); err != nil {
@@ -392,11 +408,16 @@ func publishWindows(check bool) error {
 	if manifest.Identity.Name == "" || manifest.App.ID == "" {
 		return errors.New("missing MSIX identity or application ID in desktop/AppxManifest.xml")
 	}
+	executable := manifest.App.Executable
+	pkgName := strings.TrimSuffix(executable, filepath.Ext(executable))
+	if pkgName == "" || filepath.Base(executable) != executable {
+		return fmt.Errorf("invalid MSIX executable %q in desktop/AppxManifest.xml", executable)
+	}
 	files, err := os.ReadDir("dist")
 	if err != nil {
 		return err
 	}
-	pattern := regexp.MustCompile("^" + regexp.QuoteMeta(manifest.App.ID) + "_([0-9]+[.][0-9]+[.][0-9]+[.]0)_(x64|arm64)[.]msix$")
+	pattern := regexp.MustCompile("^" + regexp.QuoteMeta(pkgName) + "_([0-9]+[.][0-9]+[.][0-9]+[.]0)_(x64|arm64)[.]msix$")
 	var version string
 	var packages []string
 	var latest int64 = -1
@@ -421,7 +442,7 @@ func publishWindows(check bool) error {
 		}
 	}
 	if len(packages) == 0 {
-		return fmt.Errorf("no MSIX for %s in dist", manifest.App.ID)
+		return fmt.Errorf("no MSIX for %s in dist", pkgName)
 	}
 	fmt.Println("Microsoft Store |", manifest.Identity.Name, "|", strings.Join(packages, ", "))
 	if check {
